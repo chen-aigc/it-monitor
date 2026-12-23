@@ -1,0 +1,13 @@
+{
+  "_说明": "把这个文件复制成 agent.json（去掉 .example），然后填下面的值",
+  "server": "http://your-server-ip",
+  "token": "请填写与服务器 .env 中 PROBE_TOKEN 相同的值",
+  "reporter": "lan-agent-1",
+  "interval": 60,
+  "gateway": "192.168.1.1",
+  "internet": ["223.5.5.5", "www.baidu.com"],
+  "targets": ["192.168.1.50"],
+  "tcp_ports": {
+    "192.168.1.50": 0
+  }
+}

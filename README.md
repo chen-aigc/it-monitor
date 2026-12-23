@@ -1,0 +1,262 @@
+# IT 资产监控台
+
+面向中小微企业的设备与网络监控系统。部署在云端，配合内网探针，**自动发现设备离线并推送钉钉告警**；内置 **AI 日志诊断**，把报错日志转成可执行的排障建议。
+
+![系统架构](架构图.png)
+
+---
+
+## 文档在哪
+
+| 想知道 | 看哪个文件 |
+|---|---|
+| 每个文件/目录干什么 | docs/文件说明.md |
+| 怎么发布、怎么回滚、出故障怎么查 | docs/运维手册.md |
+| 安全做了什么、还剩什么风险 | docs/安全说明.md |
+| AI 诊断的脱敏规则与提示词 | AI诊断-说明.md |
+| 安卓 App 在 Android 15 上白屏 | docs/安卓App-Android15修复记录.md |
+| 已知缺陷与修复顺序 | docs/缺陷清单.md |
+| 这个项目现在什么水平 | docs/水平评估.md |
+| 这轮整改为什么这么做 | docs/整改复盘.md |
+
+> 路径相对本项目根目录；不做跳转链接（在浏览器里点相对链接会打不开）。
+
+---
+
+## 它解决什么问题
+
+中小微企业的网络断线、设备离线往往无人知晓，通常要等员工报修才发现，平均滞后数小时。
+
+这个系统做的事：**每分钟巡检一次，设备掉线 1 分钟内推送到手机**。
+
+---
+
+## 核心能力
+
+### 监控
+
+- **双探针**：云端探针（ICMP + TCP）+ 内网 Agent（零依赖 Python 脚本），两路结果对比
+- **每分钟定时巡检**，支持手动一键巡检（10 秒冷却）
+- **RCA 故障域诊断**：按外网 / 网关 / 终端分类，推断是「宽带断了」还是「交换机挂了」
+
+> 单点监控分不清「对方挂了」还是「我这边看不到」。双探针的价值在于：
+>
+> | 云端 | 内网 | 结论 |
+> |---|---|---|
+> | 通 | 通 | 全部正常 |
+> | 通 | 不通 | 内网交换机 / AP 故障 |
+> | 不通 | 通 | 宽带 / 运营商故障，或设备只是从公网不可达 |
+> | 不通 | 不通 | 路由器 / 断电 |
+
+### 告警
+
+- 设备状态由在线变离线时推送钉钉群
+- Webhook 地址存在 `.env`，不写死在代码里
+
+### AI 日志诊断
+
+- 粘贴报错日志，输出「可能原因 / 如何验证 / 处理建议 / 还缺什么信息」四段式建议
+- **六类数据脱敏**：发送前抹掉私网 IP、公网 IP、邮箱、口令、数据库连接串、库名与库用户
+- **模型热切换**：后台界面切换模型 / 接口地址 / Key，保存后立即生效
+- **多服务商兼容**：OpenAI 兼容协议，DeepSeek / Kimi / 通义 / 本地 Ollama 只需改配置
+- **每日滚动摘要**：每天 02:30 压缩前 24 小时诊断，保证上下文长度恒定
+
+> **安全边界**：模型的输出只渲染为文本，不解析为命令，不具备任何执行能力。
+> 底线是「AI 输出只进人的眼睛，不进 shell」。
+
+### 安全
+
+| 措施 | 说明 |
+|---|---|
+| 会话密钥随机化 | 启动时生成随机 `secret_key` 写入 0600 文件，杜绝默认密钥伪造登录 |
+| CSRF 同源校验 | 写操作校验 `Origin` 与 `Host`，跨站请求返回 403 |
+| XSS 防护 | 前端全部用 `textContent` 渲染 |
+| 接口限流 | Nginx `limit_req` + `limit_conn`，单 IP 10r/s、突发 20 |
+| SSH 防爆破 | fail2ban + ipset 联动封禁 |
+| 服务仅监听回环 | 应用只监听 `127.0.0.1:5000`，统一走 Nginx 反代 |
+| 登录失败锁定 | 连续失败达阈值临时锁定 |
+| 改密强制下线 | 修改密码后清空会话 |
+
+### 可观测性
+
+- `/metrics` 暴露 15 个 Prometheus 指标（巡检轮次/耗时/最后巡检时间/设备在线离线数/
+  告警成败/断连重建/落盘积压…），默认只允许 127.0.0.1 抓取
+- **自检任务**每 5 分钟判断「巡检是否停摆」（阈值 300 秒），停摆推告警、恢复推通知；
+  这个检查独立于巡检本身 —— 否则巡检停了它也不会执行
+- 告警三层兜底：主渠道重试 → 备用渠道 → 落盘后每 5 分钟补发（上限 500 条）
+
+### 运维
+
+- `/health` 同时检查服务与数据库连通性
+- systemd 托管：开机自启、崩溃自动重启
+- **一键发布 `deploy`**：备份 → 重启 → 健康检查 → **失败自动回滚**
+- 数据库每天 03:00 自动备份，保留 7 天
+
+---
+
+## 快速开始
+
+### 1. 准备
+
+```bash
+git clone <repo>
+cd <repo>
+pip install -r requirements.txt
+```
+
+### 2. 配置
+
+复制环境变量模板并填写：
+
+```bash
+cat > .env <<'EOF'
+DB_HOST=127.0.0.1
+DB_USER=your_user
+DB_PASSWORD=your_password
+DB_NAME=your_db
+HOST=127.0.0.1
+PORT=5000
+EOF
+chmod 600 .env
+```
+
+`SECRET_KEY` 首次启动会自动生成到 `.flask_secret`，无需手填。
+
+### 3. 启动
+
+```bash
+python app.py
+# 或者用 systemd（推荐）：
+sudo cp deploy/it-monitor.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now it-monitor
+```
+
+### 4. 配置内网探针（可选）
+
+在客户内网的任意机器上：
+
+```bash
+cp agent.json.example agent.json
+# 编辑 agent.json，填 server / token / 要探测的目标
+python probe_agent.py --once   # 测一轮
+python probe_agent.py          # 常驻，每 60 秒一轮
+```
+
+`token` 需与服务器 `.env` 中的 `PROBE_TOKEN` 一致。
+
+### 5. 配置 AI 诊断（可选）
+
+登录后台 → 页面底部「AI 日志诊断」→「模型设置」：
+
+| 字段 | 示例 |
+|---|---|
+| 接口地址 | `https://api.deepseek.com/v1` |
+| 模型名称 | `deepseek-chat` |
+| API Key | 你的 Key |
+
+保存后立即生效，无需重启。
+
+---
+
+## 运维命令
+
+```bash
+deploy              # 部署（备份 → 重启 → 检查 → 失败自动回滚）
+deploy --list       # 查看所有备份
+deploy --rollback   # 回滚到上一个版本
+deploy --no-restart # 只备份不重启
+backup-db           # 手动备份数据库
+```
+
+---
+
+## 技术栈
+
+| 层次 | 选型 |
+|---|---|
+| 应用 | Flask + APScheduler |
+| 数据 | MySQL 5.7 |
+| 接入 | Nginx（反代 / 限流 / 静态资源） |
+| 部署 | 阿里云轻量应用服务器 + systemd |
+| 多端 | Web 响应式 + HBuilderX 打包安卓 App |
+
+---
+
+## 项目结构
+
+```
+├── app.py                  # 主应用（路由、巡检、告警、AI 接口）
+├── ai_service.py           # AI 服务层（脱敏、模型调用、提示词）
+├── probe_agent.py          # 内网探针 Agent（零依赖）
+├── deploy.sh               # 一键发布（含自动回滚）
+├── backup_db.sh            # 数据库备份
+├── templates/              # 前端页面
+├── deploy/                 # systemd / nginx 配置参考
+├── tests/test_api.py       # 22 条接口集成用例（打真实服务）
+├── tests/test_units.py     # 76 条单元用例（不连库，CI 自动跑）
+├── .github/workflows/ci.yml # GitHub Actions：每次提交跑单测
+├── LICENSE                 # MIT
+├── THIRD_PARTY_NOTICES.md  # 第三方组件与图标署名（Bootstrap / Font Awesome）
+├── AI诊断-说明.md           # AI 功能详细说明
+└── 架构图.png
+```
+
+---
+
+## 测试
+
+```bash
+pip install -r requirements.txt
+
+# 单元测试（不连库、不打服务，CI 里跑的就是这些）
+pytest tests/test_units.py -q
+
+# 集成测试（要一台部署好的服务 + 真 MySQL）
+export BASE_URL=http://your-host
+export TEST_PASSWORD=your-admin-password
+
+pytest -v --html=report.html --self-contained-html
+
+# 分组执行
+pytest -m smoke -v      # 冒烟
+pytest -m security -v   # 安全
+pytest -m negative -v   # 异常/边界
+```
+
+共 **22 条集成 + 76 条单元** 用例：
+
+- 集成（`test_api.py`）：鉴权校验、设备 CRUD、CSRF 拦截、限流触发、探针令牌、XSS 存储
+- 单元（`test_units.py`）：六类脱敏、探活判定、巡检告警、自检状态机、告警三层兜底、Key 存储、连接复用、巡检锁
+- CI：GitHub Actions 每次提交跑单元测试（不依赖数据库）
+
+---
+
+## 已知限制
+
+- 单机部署，无高可用；规模上去需要应用多副本 + 云数据库主从
+- ~~业务站目前是 HTTP~~ → **已上 HTTPS**（`monitor.example.com`，Let's Encrypt 自动续期，强制跳转 + HSTS + 安全响应头 + Cookie Secure）
+- MySQL 5.7 已停止官方支持。评估过升级 8.0：本机 896MB 内存不足以跑双实例或稳妥升级，决定暂不升（触发条件：有外部客户 / 换 2C4G / 迁云数据库），详见 `docs/缺陷清单.md` 的 D4
+- AI 诊断不支持流式输出，单次日志上限 6000 字符
+
+## 规划中
+
+- 企业知识库（RAG）：历史工单与排障经验向量化后注入提示词
+- AI 主动探测工具：在严格白名单下允许模型调用 ping / 端口探测
+- 多可用区部署
+
+---
+
+## 脱敏说明
+
+开源版本已做脱敏：真实域名统一写成 `monitor.example.com`，公网 IP 写成文档保留地址 `203.0.113.10`，内网示例改成 `192.168.1.x`，服务器目录改成通用路径（`/opt/it-monitor`、`/var/backups/it-monitor`、`/var/log/nginx`）。
+部署时按实际环境替换即可；`.env`、`agent.json`、探针日志与数据库备份均不入库。
+
+## 许可证
+
+本项目按 **MIT** 许可证发布（见 LICENSE）。
+第三方组件与图标署名见 THIRD_PARTY_NOTICES.md（图标 Font Awesome Free，CC BY 4.0）。
+
+---
+
+本项目为个人独立完成的实践项目，用于学习运维全流程：
+从功能开发、部署上线、安全加固，到监控告警、自动化发布与质量保障。

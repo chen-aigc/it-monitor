@@ -1,0 +1,15 @@
+# 统一换行，避免 Windows 上传后 bash 脚本带 \r 直接崩
+# 参考：2026-12-07 deploy/check_mysql_upgrade.sh 因 CRLF 报
+#       "invalid option name pipefail" / "\r: command not found"
+* text=auto
+
+*.sh    text eol=lf
+*.py    text eol=lf
+*.md    text eol=lf
+*.yml   text eol=lf
+*.conf  text eol=lf
+*.example text eol=lf
+*.json  text eol=lf
+*.txt   text eol=lf
+*.html  text eol=lf
+*.bat   text eol=crlf

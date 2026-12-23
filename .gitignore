@@ -1,0 +1,51 @@
+# 环境变量与密钥（绝不提交）
+.env
+.env.*
+!.env.example
+*.secret
+.flask_secret
+agent.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+pytest_cache/
+.pytest_cache/
+
+# 测试产物
+report.html
+*.html.log
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 备份与日志
+*.log
+backup/
+
+# 构建产物（安卓包 14 MB，不入库；需要时从发布页下）
+deploy/android/*.apk
+*.apk
+
+# 缓存与覆盖率
+.ruff_cache/
+.mypy_cache/
+coverage.xml
+.coverage
+
+# 服务器侧产物
+releases/
+*.sql
+
+# 告警落盘队列（运行时产物）
+alerts_backlog.jsonl
+
+# 探针运行日志（本地产物）
+probe.log
+probe.log.*

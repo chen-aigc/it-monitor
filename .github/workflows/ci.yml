@@ -1,0 +1,41 @@
+# CI：只跑单元测试（不连库、不打真实服务）
+#
+# 为什么不跑 tests/test_api.py：
+#   那是集成测试 —— 需要一台部署好的服务 + 真 MySQL + 真实管理员密码。
+#   CI 里没有这些，硬跑只会红。
+#   集成测试仍靠发布后手动跑：pytest -m smoke -v（见 docs/运维手册.md）
+#
+# 这个工作流要守住的是：改核心逻辑（脱敏/探活/巡检/摘要）不能悄悄改坏。
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 语法检查（所有 .py 至少能编译）
+        run: python -m compileall -q app.py ai_service.py probe_agent.py tests
+
+      - name: 单元测试
+        run: python -m pytest tests/test_units.py -q
+
+      - name: 集成测试文件至少能收集（不执行）
+        run: python -m pytest tests/test_api.py --collect-only -q
