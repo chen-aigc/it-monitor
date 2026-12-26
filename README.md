@@ -2,7 +2,12 @@
 
 面向中小微企业的设备与网络监控系统。部署在云端，配合内网探针，**自动发现设备离线并推送钉钉告警**；内置 **AI 日志诊断**，把报错日志转成可执行的排障建议。
 
-![系统架构](架构图.png)
+![IT 资产监控台 系统架构](docs/architecture.png)
+
+## 系统架构
+
+> 6 层：客户端 / 数据来源（浏览器、安卓 App、内网探针）→ 接入层 Nginx → 应用层 Flask（鉴权与安全 / 巡检与双探针比对 / AI 日志诊断 / 告警三层兜底 / 可观测性）→ 数据层 MySQL 5.7 → 外部服务（钉钉机器人、OpenAI 兼容大模型）→ 运维保障（systemd、fail2ban、deploy.sh 自动回滚、备份、CI）。
+> 可编辑源：`docs/architecture.html`（2000×1600 浅色版式，改完用浏览器打开截图即可；`docs/architecture.png` 为 2× 高清 4000×3200）。
 
 ---
 
@@ -198,7 +203,7 @@ backup-db           # 手动备份数据库
 ├── LICENSE                 # MIT
 ├── THIRD_PARTY_NOTICES.md  # 第三方组件与图标署名（Bootstrap / Font Awesome）
 ├── AI诊断-说明.md           # AI 功能详细说明
-└── 架构图.png
+└── docs/architecture.png   # 系统架构图（README 顶部引用；源文件 docs/architecture.html）
 ```
 
 ---

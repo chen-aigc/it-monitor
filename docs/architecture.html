@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>IT 资产监控台 · 系统架构</title>
+<style>
+  :root{
+    --bg:#ffffff; --panel:#ffffff; --card:#ffffff; --card2:#f8fafc;
+    --line:rgba(17,24,39,.10); --line2:rgba(17,24,39,.16);
+    --text:#111827; --body:#3a4652; --muted:#5b6770; --dim:#6b7682;
+    --mono:Consolas,"Cascadia Mono","Courier New",monospace;
+    --sans:"Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+    --ac-front:#2f6fd6; --ac-be:#6b4fd8; --ac-exec:#c27a16; --ac-ai:#9a4dbb; --ac-data:#1a7fa8; --ac-ext:#1f8a4c;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:#ffffff;}
+  body{width:2000px;height:1600px;position:relative;overflow:hidden;font-family:var(--sans);color:var(--body);-webkit-font-smoothing:antialiased;}
+  .abs{position:absolute;}
+  h1{margin:0;position:absolute;left:64px;top:40px;font-size:40px;line-height:1.1;font-weight:700;color:#0f172a;letter-spacing:1px;}
+  .sub{position:absolute;left:66px;top:100px;font-size:15px;color:#5b6770;letter-spacing:.2px;}
+  .meta{position:absolute;right:64px;top:54px;text-align:right;font-size:12.5px;line-height:1.8;color:#6b7682;}
+  .meta b{color:#2b3642;font-weight:600;}
+
+  .layer{position:absolute;background:var(--tint,#ffffff);border:1px solid var(--tint-b,#e0e6ec);border-left:3px solid var(--layer-ac,var(--ac-be));border-radius:12px;}
+  .layer.kn{border-left:1px solid var(--tint-b,#e0e6ec);}
+  .lt{position:absolute;left:24px;top:14px;font-size:17px;font-weight:700;color:#111827;letter-spacing:.3px;line-height:1.4;}
+  .lt .no{color:var(--layer-ac,var(--ac-be));font-weight:700;margin-right:6px;}
+  .ln{position:absolute;right:24px;top:19px;font-size:11.5px;color:#5b6770;}
+  .cap{position:absolute;left:24px;top:244px;font-size:12px;color:#5b6770;letter-spacing:.3px;}
+
+  .card{position:absolute;background:#ffffff;border:1px solid rgba(17,24,39,.10);border-left:3px solid var(--ac);border-radius:8px;padding:11px 14px 10px 14px;color:#3a4652;font-size:12.5px;line-height:1.68;}
+  .card h3{margin:0 0 5px;font-size:14px;line-height:1.45;font-weight:700;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .card h3 small{font-size:10.5px;font-weight:400;color:#6b7682;font-family:var(--mono);margin-left:2px;}
+  .card .l{display:block;}
+  .card .k{font-family:var(--mono);font-size:11.5px;color:#1e293b;}
+  .card.sm{font-size:12px;line-height:1.65;padding:10px 12px 9px 12px;}
+  .card.sm h3{font-size:13px;margin-bottom:4px;}
+  .card.mono h3{font-family:var(--mono);font-size:12px;font-weight:600;}
+  .card .f{margin-top:5px;padding-top:5px;border-top:1px dashed rgba(17,24,39,.16);color:#1f5f86;font-size:11px;line-height:1.65;font-family:var(--mono);}
+  .card .hl{color:#1e293b;}
+
+  .kn{padding:16px 24px 14px 24px;}
+  .knt{font-size:17px;font-weight:700;color:#111827;margin-bottom:8px;letter-spacing:.3px;}
+  .kn .l{display:block;font-size:12px;line-height:1.78;color:#3a4652;}
+  .kn .l b{font-family:var(--mono);font-weight:600;color:#111827;}
+  .kn .l i{font-style:normal;color:#6b7682;}
+
+  .ft{position:absolute;left:64px;top:1562px;font-size:11.5px;color:#6b7682;letter-spacing:.2px;}
+  .ft b{color:#3a4652;font-weight:600;}
+
+  svg.wires{position:absolute;left:0;top:0;width:2000px;height:1600px;pointer-events:none;}
+  svg.wires text{font-family:var(--sans);fill:#4b5661;letter-spacing:.2px;}
+  svg.wires text.mono{font-family:var(--mono);font-size:11px;fill:#3a4652;}
+  svg.wires text.strong{fill:#111827;font-weight:600;}
+</style>
+</head>
+<body>
+
+<h1>IT 资产监控台 · 系统架构</h1>
+<div class="sub">Flask + MySQL + Nginx + 阿里云 · 云端探针 + 内网 Agent 双路监控 · 钉钉告警 · AI 日志诊断（六类脱敏）· 单机部署、可观测、可回滚</div>
+<div class="meta">
+  <div><b>部署形态</b> · 单台云主机（systemd）· 应用仅监听 127.0.0.1:5000，公网只开 Nginx 80/443</div>
+  <div><b>开源仓库</b> github.com/chen-aigc/it-monitor · 配置与密钥全部外置（.env / .flask_secret，0600）</div>
+</div>
+
+<!-- ============================ ① 客户端 ============================ -->
+<div class="layer" style="left:64px;top:130px;width:1436px;height:250px;--tint:#f2f6ff;--tint-b:#d3e0f7;--layer-ac:var(--ac-front);">
+  <div class="lt"><span class="no">①</span>客户端 / 数据来源 · 三端接入</div>
+  <div class="ln">浏览器与安卓 App 走 Nginx 公网；内网探针每 60 s 上报一次 → POST /api/probe/report（PROBE_TOKEN 校验）</div>
+
+  <div class="card" style="left:24px;top:56px;width:440px;height:170px;--ac:var(--ac-front);">
+    <h3>浏览器 <small>templates/index.html · login.html</small></h3>
+    <div class="l">PC / 手机响应式页面：设备列表 · 状态灯 · 一键巡检 · AI 诊断面板</div>
+    <div class="l">模型设置弹窗（模型 / Base URL / Key 热切换）· 修改密码</div>
+    <div class="l">全部用 <span class="k">textContent</span> 渲染（不用 innerHTML → 防 XSS）</div>
+    <div class="l">API 一律相对路径（换域名 / 上 HTTPS 不断链）</div>
+  </div>
+
+  <div class="card" style="left:484px;top:56px;width:400px;height:170px;--ac:var(--ac-front);">
+    <h3>安卓 App <small>HBuilderX H5 外壳</small></h3>
+    <div class="l">用 H5 外壳加载同一套 Web 页面，复用全部接口与登录态</div>
+    <div class="l">Android 15 明文 HTTP 被禁导致白屏 → 已适配修复（HTTPS 访问）</div>
+    <div class="l">构建产物：release APK（unpackage/release/…）</div>
+    <div class="l" style="color:#6b7682;">修复记录：docs/安卓App-Android15修复记录.md</div>
+  </div>
+
+  <div class="card" style="left:904px;top:56px;width:508px;height:170px;--ac:var(--ac-ext);">
+    <h3>内网探针 Agent <small>probe_agent.py · 零依赖</small></h3>
+    <div class="l">部署在客户内网任意一台常开机器（旧电脑 / 树莓派 / NAS）</div>
+    <div class="l">只用标准库 <span class="k">socket / urllib / subprocess</span>——客户端不需 pip、不挑环境</div>
+    <div class="l">每 60 s 探测内网网关 / 内网设备 / 公网出口 → 上报云端</div>
+    <div class="l">token 需与云端 <span class="k">PROBE_TOKEN</span> 一致；<span class="k">--once</span> 可单轮自测</div>
+    <div class="l" style="color:#6b7682;">与云端探针两路结果比对 → 区分「宽带断」与「交换机挂」</div>
+  </div>
+</div>
+
+<!-- ============================ 关键数字 ============================ -->
+<div class="layer kn" style="left:1540px;top:130px;width:396px;height:250px;--tint:#f7f9fb;--tint-b:#e0e6ec;">
+  <div class="knt">关键数字</div>
+  <div class="l">应用 3 文件 · 约 <b>1,660</b> 行 · 路由 <b>16</b> 条</div>
+  <div class="l">数据表 <b>5</b> 张：设备 / 探针上报 / 诊断 / 摘要 / 配置</div>
+  <div class="l">测试 <b>76</b> 单元 + <b>22</b> 集成 <i>（CI 跑单元）</i></div>
+  <div class="l">巡检 <b>每 60 s</b> 一轮 · 手动 <b>10 s</b> 冷却</div>
+  <div class="l">告警兜底 <b>3</b> 层 <i>（重试 → 备用 → 落盘补发）</i></div>
+  <div class="l">指标 <b>15</b> 个 <i>（/metrics）</i> · 自检 <b>每 5 min</b></div>
+  <div class="l">备份 <b>03:00</b> 每日 · 留 <b>7</b> 天 · 发布留 <b>10</b> 份</div>
+</div>
+
+<!-- ============================ ② Nginx ============================ -->
+<div class="layer" style="left:64px;top:400px;width:1436px;height:140px;--tint:#eef2ff;--tint-b:#d3dcf7;--layer-ac:#4b5fd6;">
+  <div class="lt"><span class="no">②</span>接入层 · Nginx（公网 80 / 443）</div>
+  <div class="ln">HTTPS 模板：443 + 301 跳转 + HSTS + 安全响应头 + access_log · 应用不在公网暴露</div>
+
+  <div class="card sm" style="left:24px;top:52px;width:1388px;height:70px;--ac:#4b5fd6;font-size:12px;line-height:1.75;">
+    <div class="l"><b>反向代理</b> 127.0.0.1:5000（proxy_params：Host / X-Real-IP / X-Forwarded-For → 供 CSRF 同源校验） · <b>静态资源托管</b> · <b>UA 黑名单</b> · <b>limit_req</b> 限流 单 IP 10 r/s、突发 20 · <b>limit_conn</b> 并发控制</div>
+    <div class="l"><b>/metrics</b> 仅允许 127.0.0.1 抓取（跨机抓取须带 <span class="k">METRICS_TOKEN</span> 的 X-Metrics-Token 头） · 部署脚本：deploy/nginx-locations.conf · proxy_params.conf · nginx-https.conf.example</div>
+  </div>
+</div>
+
+<!-- ============================ ③ Flask 应用 ============================ -->
+<div class="layer" style="left:64px;top:560px;width:1436px;height:510px;--tint:#f6f3ff;--tint-b:#ddd3f5;--layer-ac:var(--ac-be);">
+  <div class="lt"><span class="no">③</span>应用层 · Flask app.py — 仅监听 127.0.0.1:5000 · 单进程多线程</div>
+  <div class="ln">会话密钥启动时随机生成 → .flask_secret（0600）· 写操作校验 Origin / Host（CSRF 同源，跨站 403）· 请求体上限 2 MB</div>
+
+  <div class="card sm" style="left:24px;top:56px;width:460px;height:190px;--ac:var(--ac-front);">
+    <h3>鉴权与安全 <small>登录 / 锁定 / 会话</small></h3>
+    <div class="l">· 登录 / 退出 / 改密（改密后清空会话强制下线）</div>
+    <div class="l">· 连续失败 <b>5 次</b> → 锁定 <b>300 s</b>（按 IP）</div>
+    <div class="l">· 会话密钥随机化：缺省用 <span class="k">secrets</span> 生成写 <span class="k">.flask_secret</span>（0600），杜绝默认密钥伪造登录</div>
+    <div class="l">· CSRF 同源校验：写操作校验 Origin 与 Host</div>
+    <div class="l">· 探活：<span class="k">ping -c1 -W1</span>（3 s 超时）/ TCP 连接 1.5 s；域名用 TCP 探活（也避开命令注入）</div>
+  </div>
+
+  <div class="card sm" style="left:504px;top:56px;width:460px;height:190px;--ac:var(--ac-exec);">
+    <h3>巡检与故障诊断 <small>APScheduler · ThreadPoolExecutor</small></h3>
+    <div class="l">· <b>每分钟一轮</b>定时巡检；手动一键巡检 10 s 冷却</div>
+    <div class="l">· MySQL 咨询锁抢锁 → 多实例 / 重入也只跑一轮</div>
+    <div class="l">· 线程池并发探活，设备多也不拖慢一轮</div>
+    <div class="l">· <b>双探针比对</b>：云端（ICMP + TCP）vs 内网 Agent 上报</div>
+    <div class="l">· 四象限：双通=正常 / 云通内网不通=交换机·AP / 云不通内网通=宽带·运营商 / 双不通=路由器·断电</div>
+    <div class="l">· RCA 故障域：外网 / 网关 / 终端；状态 在线→离线 → 触发告警</div>
+  </div>
+
+  <div class="card sm" style="left:984px;top:56px;width:428px;height:190px;--ac:var(--ac-ai);">
+    <h3>AI 日志诊断 <small>ai_service.py</small></h3>
+    <div class="l">· 粘贴报错日志 → <b>六类脱敏</b>：私网 IP / 公网 IP / 邮箱 / 口令 / 连接串 / 库名与库用户（<span class="k">sanitize</span>，≤6000 字）</div>
+    <div class="l">· <span class="k">build_messages</span>：系统提示词 + 每日摘要 + 设备上下文 + 日志</div>
+    <div class="l">· <span class="k">chat()</span>：OpenAI 兼容 <span class="k">/chat/completions</span> · max_tokens 900 · temp 0.3 · 45 s 超时</div>
+    <div class="l">· 四段式建议：可能原因 / 如何验证 / 处理建议 / 还缺什么信息</div>
+    <div class="l">· 模型热切换：后台改模型 / Base URL / Key，保存立即生效</div>
+    <div class="l">· 输出只渲染为文本，不解析为命令（不进 shell）</div>
+  </div>
+
+  <div class="card sm" style="left:24px;top:266px;width:600px;height:220px;--ac:var(--ac-ext);">
+    <h3>告警推送与自愈 <small>钉钉 Webhook · 三层兜底 · 自检</small></h3>
+    <div class="l">· 设备状态由在线 → 离线时推送钉钉群</div>
+    <div class="l">· <b>第 1 层</b>：主渠道发送，失败重试；<b>第 2 层</b>：备用渠道</div>
+    <div class="l">· <b>第 3 层</b>：落盘，每 5 分钟补发（上限 500 条）——钉钉挂了也不丢告警</div>
+    <div class="l">· <b>自检任务</b>每 5 分钟判断「巡检是否停摆」（阈值 300 s）</div>
+    <div class="l">· 停摆推告警、恢复推通知；自检独立于巡检本身（巡检停了它照跑）</div>
+    <div class="l">· 备勤：每日 02:30 滚动摘要压缩前 24 h 诊断（<span class="k">max_tokens 400 · 90 s</span>），控制上下文长度</div>
+  </div>
+
+  <div class="card sm" style="left:644px;top:266px;width:768px;height:220px;--ac:var(--ac-data);">
+    <h3>可观测性与接口 <small>/health · /metrics · 16 条路由</small></h3>
+    <div class="l">· <b>/health</b> 同时检查服务与 MySQL 连通性（deploy.sh 以 <span class="k">db:true</span> 判成败）</div>
+    <div class="l">· <b>/metrics</b> 暴露 <b>15 个</b> Prometheus 指标：巡检轮次 / 耗时 / 最后巡检时间 / 设备在线离线数 / 告警成败 / 断连重建 / 落盘积压…</div>
+    <div class="l">· 接口：<span class="k">/api/devices · POST /add · POST /delete/&lt;id&gt; · POST /api/probe/report · GET|POST /api/ai/config · POST /api/ai/diagnose · GET /api/ai/digests · /scan · /login · /logout · /api/change_password</span></div>
+    <div class="l">· 数据库连接：每线程复用 <span class="k">pymysql</span>；取连接前 <span class="k">ping(reconnect=True)</span> → 断线自动重连一次</div>
+    <div class="l">· 启动时 <span class="k">ensure_schema()</span> 建表（存在则跳过）；缺 DB_PASSWORD 拒绝启动（安全设计）</div>
+  </div>
+</div>
+
+<!-- ============================ ④ MySQL ============================ -->
+<div class="layer" style="left:64px;top:1090px;width:1436px;height:300px;--tint:#eef8fc;--tint-b:#c9e5f2;--layer-ac:var(--ac-data);">
+  <div class="lt"><span class="no">④</span>数据层 · MySQL 5.7（同一台云主机）</div>
+  <div class="ln">每线程复用一条 pymysql 连接 · 取连接前 ping(reconnect=True) 断线自动重连</div>
+
+  <div class="card sm" style="left:24px;top:52px;width:268px;height:178px;--ac:var(--ac-data);">
+    <h3>it_devices <small>设备台账</small></h3>
+    <div class="l">· id · device_type（终端 / 网络设备…）</div>
+    <div class="l">· device_name · ip_address · port</div>
+    <div class="l">· status（在线 / 离线）</div>
+    <div class="l">· created_at</div>
+    <div class="l" style="color:#6b7682;">增删改：/add · /delete/&lt;id&gt; · /api/devices</div>
+  </div>
+
+  <div class="card sm" style="left:304px;top:52px;width:268px;height:178px;--ac:var(--ac-ext);">
+    <h3>probe_reports <small>内网探针上报</small></h3>
+    <div class="l">· reporter · target · kind（ping / tcp…）</div>
+    <div class="l">· ok（0 / 1）· latency_ms</div>
+    <div class="l">· created_at</div>
+    <div class="l">· 复合索引：(target, time) · (reporter, time)</div>
+    <div class="l" style="color:#6b7682;">双探针比对 / RCA 的原始证据</div>
+  </div>
+
+  <div class="card sm" style="left:584px;top:52px;width:268px;height:178px;--ac:var(--ac-ai);">
+    <h3>ai_diagnoses <small>AI 诊断记录</small></h3>
+    <div class="l">· log_excerpt（脱敏后）· advice（四段式建议）</div>
+    <div class="l">· model · masked（是否打码）</div>
+    <div class="l">· created_at</div>
+    <div class="l" style="color:#6b7682;">供每日摘要与历史回看</div>
+  </div>
+
+  <div class="card sm" style="left:864px;top:52px;width:268px;height:178px;--ac:var(--ac-ai);">
+    <h3>ai_digests <small>每日滚动摘要</small></h3>
+    <div class="l">· digest_date（主键）· summary</div>
+    <div class="l">· created_at</div>
+    <div class="l">· 每天 02:30 压缩前 24 h 诊断</div>
+    <div class="l" style="color:#6b7682;">让 AI 诊断上下文长度恒定</div>
+  </div>
+
+  <div class="card sm" style="left:1144px;top:52px;width:268px;height:178px;--ac:var(--ac-exec);">
+    <h3>sys_config <small>系统配置</small></h3>
+    <div class="l">· config_key（主键）· config_value</div>
+    <div class="l">· 后台热切换项（模型 / 接口地址等）</div>
+    <div class="l">· 模型 Key <b>不进库</b>：只在 .env（0600），改 Key 重写 .env</div>
+    <div class="l" style="color:#6b7682;">DB 密码同样只在 .env</div>
+  </div>
+
+  <div style="position:absolute;left:24px;top:250px;font-size:11.5px;color:#3a4652;">备份：backup_db.sh 由 cron 每天 <b>03:00</b> 执行 → <span style="font-family:var(--mono);">/var/backups/it-monitor/db</span>，保留 <b>7 天</b> · MySQL 8.0 升级前有只读预检脚本 deploy/check_mysql_upgrade.sh</div>
+</div>
+
+<!-- ============================ ⑤ 外部服务 ============================ -->
+<div class="layer" style="left:1540px;top:400px;width:396px;height:660px;--tint:#f0faf3;--tint-b:#c8ead3;--layer-ac:var(--ac-ext);">
+  <div class="lt"><span class="no">⑤</span>外部服务</div>
+
+  <div class="card sm" style="left:24px;top:54px;width:348px;height:152px;--ac:var(--ac-ext);">
+    <h3>钉钉机器人 <small>告警推送</small></h3>
+    <div class="l">· 设备状态由在线 → 离线时推送钉钉群</div>
+    <div class="l">· Webhook 地址存在 <span class="k">.env</span>（DINGTALK_WEBHOOK），不写死在代码里</div>
+    <div class="l">· 主渠道失败：重试 → 备用渠道 <span class="k">FALLBACK_WEBHOOK</span> → 落盘补发</div>
+    <div class="l">· 发送超时 3 s（不阻塞巡检）</div>
+  </div>
+
+  <div class="card sm" style="left:24px;top:220px;width:348px;height:250px;--ac:var(--ac-ai);">
+    <h3>大模型 API <small>OpenAI 兼容协议</small></h3>
+    <div class="l">· 默认 DeepSeek：<span class="k">api.deepseek.com/v1</span> · <span class="k">deepseek-chat</span></div>
+    <div class="l">· 可切 Kimi / 通义 / 本地 Ollama —— 只改配置不改代码</div>
+    <div class="l">· 后台「模型设置」改 模型 / Base URL / Key → 保存立即生效</div>
+    <div class="l">· Key 只在 <span class="k">.env</span>（0600），不进数据库、不进备份</div>
+    <div class="l">· 调用：<span class="k">POST {base_url}/chat/completions</span> · 45 s 超时</div>
+    <div class="l">· 安全边界：模型的输出只渲染为文本，只进人的眼睛、不进 shell</div>
+  </div>
+
+  <div class="card sm" style="left:24px;top:484px;width:348px;height:156px;--ac:var(--ac-data);">
+    <h3>配置与密钥 <small>.env · .flask_secret</small></h3>
+    <div class="l k">DB_HOST · DB_USER · DB_PASSWORD · DB_NAME</div>
+    <div class="l k">HOST=127.0.0.1 · PORT=5000</div>
+    <div class="l k">PROBE_TOKEN · DINGTALK_WEBHOOK · FALLBACK_WEBHOOK</div>
+    <div class="l k">AI_BASE_URL · AI_API_KEY · AI_MODEL · METRICS_TOKEN</div>
+    <div class="l">权限 0600，不进版本库；SECRET_KEY 自动生成到 .flask_secret</div>
+  </div>
+</div>
+
+<!-- ============================ 测试与 CI ============================ -->
+<div class="layer" style="left:1540px;top:1090px;width:396px;height:300px;--tint:#f7f9fb;--tint-b:#e0e6ec;--layer-ac:var(--ac-be);">
+  <div class="lt">测试与 CI</div>
+  <div class="card sm" style="left:24px;top:54px;width:348px;height:226px;--ac:var(--ac-be);font-size:12px;line-height:1.68;">
+    <h3>76 单元 + 22 集成 <small>pytest</small></h3>
+    <div class="l">· <b>集成</b> test_api.py（22 条，打真实服务）：鉴权校验 · 设备 CRUD · CSRF 拦截 · 限流触发 · 探针令牌 · XSS 存储</div>
+    <div class="l">· <b>单元</b> test_units.py（76 条，不连库）：六类脱敏 · 探活判定 · 巡检告警 · 自检状态机 · 告警三层兜底 · Key 存储 · 连接复用 · 巡检锁</div>
+    <div class="l">· 分组 marker：<span class="k">smoke</span> / <span class="k">security</span> / <span class="k">negative</span></div>
+    <div class="l">· CI（GitHub Actions）：compileall + 单元测试 + 集成测试可收集（不执行）</div>
+  </div>
+</div>
+
+<!-- ============================ ⑥ 运维保障 ============================ -->
+<div class="layer" style="left:64px;top:1410px;width:1872px;height:130px;--tint:#f5f9ec;--tint-b:#dbe8c6;--layer-ac:var(--ac-data);">
+  <div class="lt">⑥ 运维保障 · 主机 / 发布 / 备份 / CI</div>
+  <div class="card sm mono" style="left:24px;top:50px;width:336px;height:62px;--ac:var(--ac-data);padding:7px 12px;line-height:1.6;">
+    <h3>systemd</h3>
+    <div class="l" style="font-family:var(--sans);font-size:11.5px;">it-monitor.service · www · Restart=always · 开机自启</div>
+  </div>
+  <div class="card sm mono" style="left:370px;top:50px;width:320px;height:62px;--ac:var(--ac-ext);padding:7px 12px;line-height:1.6;">
+    <h3>fail2ban + ipset</h3>
+    <div class="l" style="font-family:var(--sans);font-size:11.5px;">SSH 防爆破：多次失败自动封禁 IP</div>
+  </div>
+  <div class="card sm mono" style="left:700px;top:50px;width:470px;height:62px;--ac:var(--ac-be);padding:7px 12px;line-height:1.6;">
+    <h3>deploy.sh 一键发布</h3>
+    <div class="l" style="font-family:var(--sans);font-size:11.5px;">备份 → 重启 → 健康检查 → 失败自动回滚 · 留 10 份 · --rollback</div>
+  </div>
+  <div class="card sm mono" style="left:1180px;top:50px;width:312px;height:62px;--ac:var(--ac-data);padding:7px 12px;line-height:1.6;">
+    <h3>backup_db.sh</h3>
+    <div class="l" style="font-family:var(--sans);font-size:11.5px;">cron 每日 03:00 备份·留 7 天</div>
+  </div>
+  <div class="card sm mono" style="left:1502px;top:50px;width:346px;height:62px;--ac:var(--ac-exec);padding:7px 12px;line-height:1.6;">
+    <h3>.env / .flask_secret</h3>
+    <div class="l" style="font-family:var(--sans);font-size:11.5px;">配置与密钥外置 · 0600 · 不进版本库</div>
+  </div>
+</div>
+
+<div class="ft">读图：纵向 = 调用 / 数据流；左侧 = 自有进程与数据，右侧 = 外部服务与质量保障。依据 2026-12-27 仓库代码：app.py · ai_service.py · probe_agent.py · templates/ · deploy/ · tests/ · docs/；<b>单机部署，无高可用</b>（规模上去需应用多副本 + 云数据库主从）。</div>
+
+<!-- ============================ 连线 ============================ -->
+<svg class="wires" viewBox="0 0 2000 1600" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#7a8791"/>
+    </marker>
+  </defs>
+  <g fill="none" stroke="#7a8791" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ah)">
+    <!-- 客户端 → Nginx -->
+    <path d="M280 380 L280 398"/>
+    <path d="M690 380 L690 398"/>
+    <path d="M1160 380 L1160 398"/>
+    <!-- Nginx → Flask -->
+    <path d="M700 540 L700 558"/>
+    <!-- Flask → MySQL -->
+    <path d="M420 1070 L420 1088"/>
+    <path d="M1100 1070 L1100 1088"/>
+    <!-- Flask → 外部服务 -->
+    <path d="M1500 720 L1538 720"/>
+  </g>
+
+  <g font-size="12.5">
+    <text x="294" y="395" class="strong">HTTPS</text>
+    <text x="1174" y="395" class="strong">HTTPS · 每 60 s 上报 /api/probe/report（token）</text>
+    <text x="714" y="554" class="strong">反向代理 127.0.0.1:5000</text>
+    <text x="434" y="1084" class="mono">pymysql</text>
+    <text x="1114" y="1084" class="mono">巡检 / 告警 / AI / 配置 读写</text>
+  </g>
+  <g font-size="10.5" fill="#5b6770">
+    <text x="736" y="572">静态资源 · 限流 · UA 黑名单</text>
+  </g>
+</svg>
+
+</body>
+</html>
