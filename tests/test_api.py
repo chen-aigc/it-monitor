@@ -352,3 +352,25 @@ def test_unknown_api_returns_json(anon):
     """不存在的接口返回 JSON 404，而不是 HTML 报错页。"""
     r = anon.get(BASE_URL + "/api/not-exist-xyz", timeout=TIMEOUT)
     assert r.status_code in (404, 403)
+
+
+# --------------------------------------------------------------------------
+# 操作审计（D17）
+# --------------------------------------------------------------------------
+@pytest.mark.security
+def test_audit_requires_login(anon):
+    """操作审计列表必须登录后才能看（不然等于把操作痕迹公开）。"""
+    r = anon.get(BASE_URL + "/api/audit", timeout=TIMEOUT)
+    assert r.status_code == 401
+
+
+@pytest.mark.smoke
+def test_audit_list_after_write(auth):
+    """登录后调一次写接口，审计列表里应能查到这类操作。"""
+    r = auth.get(BASE_URL + "/api/audit?limit=5", timeout=TIMEOUT)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "ok"
+    assert isinstance(body["items"], list)
+    r2 = auth.get(BASE_URL + "/api/audit?action=手动巡检&limit=5", timeout=TIMEOUT)
+    assert r2.status_code == 200

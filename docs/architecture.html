@@ -97,9 +97,9 @@
 <!-- ============================ 关键数字 ============================ -->
 <div class="layer kn" style="left:1540px;top:130px;width:396px;height:250px;--tint:#f7f9fb;--tint-b:#e0e6ec;">
   <div class="knt">关键数字</div>
-  <div class="l">应用 3 文件 · 约 <b>1,660</b> 行 · 路由 <b>16</b> 条</div>
-  <div class="l">数据表 <b>5</b> 张：设备 / 探针上报 / 诊断 / 摘要 / 配置</div>
-  <div class="l">测试 <b>93</b> 单元 + <b>22</b> 集成 <i>（CI 跑单元）</i></div>
+<div class="l">应用 3 文件 · 约 <b>1,960</b> 行 · 路由 <b>18</b> 条</div>
+<div class="l">数据表 <b>6</b> 张：设备 / 探针上报 / 诊断 / 摘要 / 配置 / 审计</div>
+<div class="l">测试 <b>106</b> 单元 + <b>24</b> 集成 <i>（CI 跑单元）</i></div>
   <div class="l">巡检 <b>每 60 s</b> 一轮 · 手动 <b>10 s</b> 冷却</div>
   <div class="l">告警兜底 <b>3</b> 层 <i>（重试 → 备用 → 落盘补发）</i></div>
   <div class="l">指标 <b>15</b> 个 <i>（/metrics）</i> · 自检 <b>每 5 min</b></div>
@@ -162,10 +162,10 @@
   </div>
 
   <div class="card sm" style="left:644px;top:266px;width:768px;height:220px;--ac:var(--ac-data);">
-    <h3>可观测性与接口 <small>/health · /metrics · 16 条路由</small></h3>
+<h3>可观测性与接口 <small>/health · /metrics · 18 条路由</small></h3>
   <div class="l">· <b>/health</b> 同时检查服务与 MySQL 连通性（deploy.sh 以 <span class="k">db:true</span> 判成败；不返回异常原文，HTTPS 模板仅本机可访问）</div>
   <div class="l">· <b>/metrics</b> 暴露 <b>15 个</b> Prometheus 指标：巡检轮次 / 耗时 / 最后巡检时间 / 设备在线离线数 / 告警成败 / 断连重建 / 落盘积压…（X-Metrics-Token 请求头，常量时间比较）</div>
-    <div class="l">· 接口：<span class="k">/api/devices · POST /add · POST /delete/&lt;id&gt; · POST /api/probe/report · GET|POST /api/ai/config · POST /api/ai/diagnose · GET /api/ai/digests · /scan · /login · /logout · /api/change_password</span></div>
+    <div class="l">· 接口：<span class="k">/api/devices · POST /add · POST /delete/&lt;id&gt; · POST /api/probe/report · GET|POST /api/ai/config · POST /api/ai/diagnose · GET /api/ai/digests · GET /api/audit · /scan · /login · /logout · /api/change_password</span></div>
     <div class="l">· 数据库连接：每线程复用 <span class="k">pymysql</span>；取连接前 <span class="k">ping(reconnect=True)</span> → 断线自动重连一次</div>
     <div class="l">· 启动时 <span class="k">ensure_schema()</span> 建表（存在则跳过）；缺 DB_PASSWORD 拒绝启动（安全设计）</div>
   </div>
@@ -176,46 +176,53 @@
   <div class="lt"><span class="no">④</span>数据层 · MySQL 5.7（同一台云主机）</div>
   <div class="ln">每线程复用一条 pymysql 连接 · 取连接前 ping(reconnect=True) 断线自动重连</div>
 
-  <div class="card sm" style="left:24px;top:52px;width:268px;height:178px;--ac:var(--ac-data);">
+  <div class="card sm" style="left:24px;top:52px;width:218px;height:178px;--ac:var(--ac-data);font-size:11px;line-height:1.55;">
     <h3>it_devices <small>设备台账</small></h3>
-    <div class="l">· id · device_type（终端 / 网络设备…）</div>
+    <div class="l">· id · device_type（终端 / 网关 / 外网）</div>
     <div class="l">· device_name · ip_address · port</div>
-    <div class="l">· status（在线 / 离线）</div>
-    <div class="l">· created_at</div>
+    <div class="l">· status（在线 / 离线）· created_at</div>
     <div class="l" style="color:#6b7682;">增删改：/add · /delete/&lt;id&gt; · /api/devices</div>
   </div>
 
-  <div class="card sm" style="left:304px;top:52px;width:268px;height:178px;--ac:var(--ac-ext);">
+  <div class="card sm" style="left:254px;top:52px;width:218px;height:178px;--ac:var(--ac-ext);font-size:11px;line-height:1.55;">
     <h3>probe_reports <small>内网探针上报</small></h3>
-    <div class="l">· reporter · target · kind（ping / tcp…）</div>
+    <div class="l">· reporter · target · kind</div>
     <div class="l">· ok（0 / 1）· latency_ms</div>
-    <div class="l">· created_at</div>
-    <div class="l">· 复合索引：(target, time) · (reporter, time)</div>
+    <div class="l">· created_at · 两个复合索引</div>
     <div class="l" style="color:#6b7682;">双探针比对 / RCA 的原始证据</div>
   </div>
 
-  <div class="card sm" style="left:584px;top:52px;width:268px;height:178px;--ac:var(--ac-ai);">
+  <div class="card sm" style="left:484px;top:52px;width:218px;height:178px;--ac:var(--ac-ai);font-size:11px;line-height:1.55;">
     <h3>ai_diagnoses <small>AI 诊断记录</small></h3>
-    <div class="l">· log_excerpt（脱敏后）· advice（四段式建议）</div>
-    <div class="l">· model · masked（是否打码）</div>
-    <div class="l">· created_at</div>
+    <div class="l">· log_excerpt（脱敏后）</div>
+    <div class="l">· advice（四段式建议）</div>
+    <div class="l">· model · masked · created_at</div>
     <div class="l" style="color:#6b7682;">供每日摘要与历史回看</div>
   </div>
 
-  <div class="card sm" style="left:864px;top:52px;width:268px;height:178px;--ac:var(--ac-ai);">
+  <div class="card sm" style="left:714px;top:52px;width:218px;height:178px;--ac:var(--ac-ai);font-size:11px;line-height:1.55;">
     <h3>ai_digests <small>每日滚动摘要</small></h3>
     <div class="l">· digest_date（主键）· summary</div>
     <div class="l">· created_at</div>
-    <div class="l">· 每天 02:30 压缩前 24 h 诊断</div>
+    <div class="l">· 每天 02:30 压缩前 24h 诊断</div>
     <div class="l" style="color:#6b7682;">让 AI 诊断上下文长度恒定</div>
   </div>
 
-  <div class="card sm" style="left:1144px;top:52px;width:268px;height:178px;--ac:var(--ac-exec);">
+  <div class="card sm" style="left:944px;top:52px;width:218px;height:178px;--ac:var(--ac-exec);font-size:11px;line-height:1.55;">
     <h3>sys_config <small>系统配置</small></h3>
     <div class="l">· config_key（主键）· config_value</div>
-    <div class="l">· 后台热切换项（模型 / 接口地址等）</div>
-    <div class="l">· 模型 Key <b>不进库</b>：只在 .env（0600），改 Key 重写 .env</div>
+    <div class="l">· 后台热切换项（模型等）</div>
+    <div class="l">· 模型 Key <b>不进库</b>：只在 .env</div>
     <div class="l" style="color:#6b7682;">DB 密码同样只在 .env</div>
+  </div>
+
+  <div class="card sm" style="left:1174px;top:52px;width:218px;height:178px;--ac:var(--ac-be);font-size:11px;line-height:1.55;">
+    <h3>op_audit <small>操作审计</small></h3>
+    <div class="l">· created_at · operator · ip</div>
+    <div class="l">· method · path · action</div>
+    <div class="l">· detail（密码 / Key 打码）</div>
+    <div class="l">· status_code · ok · duration_ms</div>
+    <div class="l" style="color:#6b7682;">索引：created_at / action</div>
   </div>
 
   <div style="position:absolute;left:24px;top:250px;font-size:11.5px;color:#3a4652;">备份：backup_db.sh 由 cron 每天 <b>03:00</b> 执行 → <span style="font-family:var(--mono);">/var/backups/it-monitor/db</span>，保留 <b>7 天</b> · MySQL 8.0 升级前有只读预检脚本 deploy/check_mysql_upgrade.sh</div>
@@ -257,9 +264,9 @@
 <div class="layer" style="left:1540px;top:1090px;width:396px;height:300px;--tint:#f7f9fb;--tint-b:#e0e6ec;--layer-ac:var(--ac-be);">
   <div class="lt">测试与 CI</div>
   <div class="card sm" style="left:24px;top:54px;width:348px;height:226px;--ac:var(--ac-be);font-size:12px;line-height:1.68;">
-    <h3>93 单元 + 22 集成 <small>pytest</small></h3>
-    <div class="l">· <b>集成</b> test_api.py（22 条，打真实服务）：鉴权校验 · 设备 CRUD · CSRF 拦截 · 限流触发 · 探针令牌 · XSS 存储</div>
-    <div class="l">· <b>单元</b> test_units.py（93 条，不连库）：多类脱敏 · 探活判定 · 巡检告警 · 自检状态机 · 告警三层兜底 · Key 存储 · 连接复用 · 巡检锁 · 接口地址校验</div>
+<h3>106 单元 + 24 集成 <small>pytest</small></h3>
+    <div class="l">· <b>集成</b> test_api.py（24 条，打真实服务）：鉴权校验 · 设备 CRUD · CSRF 拦截 · 限流触发 · 探针令牌 · XSS 存储 · 操作审计</div>
+    <div class="l">· <b>单元</b> test_units.py（106 条，不连库）：多类脱敏 · 探活判定 · 巡检告警 · 自检状态机 · 告警三层兜底 · Key 存储 · 连接复用 · 巡检锁 · 接口地址校验 · 操作审计</div>
     <div class="l">· 分组 marker：<span class="k">smoke</span> / <span class="k">security</span> / <span class="k">negative</span></div>
     <div class="l">· CI（GitHub Actions）：compileall + 单元测试 + 集成测试可收集（不执行）</div>
   </div>

@@ -85,6 +85,7 @@
 | 改密强制下线 | 修改密码后清空会话 |
 | AI 接口地址校验 | 只允许 `http(s)`，禁止云元数据 / 链路本地地址（本地 Ollama 放行） |
 | 密钥与备份 | AI Key 只写 `.env`（0600）且去换行；发布 / 数据库备份 `umask 077`；mysqldump 用临时 option 文件，不把密码放命令行 |
+| 操作审计 | 登录后的写操作落 `op_audit`（时间 / 操作 / 方法 / 路径 / 结果 / 耗时 / IP / 摘要），`/api/audit` 与后台面板可查；改密视图清 session 前先记操作人，审计失败不影响业务 |
 
 ### 可观测性
 
@@ -93,6 +94,8 @@
 - **自检任务**每 5 分钟判断「巡检是否停摆」（阈值 300 秒），停摆推告警、恢复推通知；
   这个检查独立于巡检本身 —— 否则巡检停了它也不会执行
 - 告警三层兜底：主渠道重试 → 备用渠道 → 落盘后每 5 分钟补发（上限 500 条）
+- **操作审计**：登录后的写操作（新增 / 删除设备、巡检、改密、AI 配置 / 诊断）统一写入 `op_audit`；
+  后台「操作审计」可按操作类型 / 方法 / 关键词（路径、摘要、IP）筛选；摘要里密码 / Key 只留 `***`，AI 日志只记长度不记正文
 
 ### 运维
 
@@ -203,8 +206,8 @@ backup-db           # 手动备份数据库
 ├── backup_db.sh            # 数据库备份
 ├── templates/              # 前端页面
 ├── deploy/                 # systemd / nginx 配置参考
-├── tests/test_api.py       # 22 条接口集成用例（打真实服务）
-├── tests/test_units.py     # 93 条单元用例（不连库，CI 自动跑）
+├── tests/test_api.py       # 24 条接口集成用例（打真实服务）
+├── tests/test_units.py     # 106 条单元用例（不连库，CI 自动跑）
 ├── .github/workflows/ci.yml # GitHub Actions：每次提交跑单测
 ├── LICENSE                 # MIT
 ├── THIRD_PARTY_NOTICES.md  # 第三方组件与图标署名（Bootstrap / Font Awesome）
@@ -234,10 +237,10 @@ pytest -m security -v   # 安全
 pytest -m negative -v   # 异常/边界
 ```
 
-共 **22 条集成 + 93 条单元** 用例：
+共 **24 条集成 + 106 条单元** 用例：
 
 - 集成（`test_api.py`）：鉴权校验、设备 CRUD、CSRF 拦截、限流触发、探针令牌、XSS 存储
-- 单元（`test_units.py`）：多类脱敏（IPv4/IPv6/JSON/Key）、探活判定、巡检告警、自检状态机、告警三层兜底、Key 存储、连接复用、巡检锁、AI 接口地址校验
+- 单元（`test_units.py`）：多类脱敏（IPv4/IPv6/JSON/Key）、探活判定、巡检告警、自检状态机、告警三层兜底、Key 存储、连接复用、巡检锁、AI 接口地址校验、操作审计
 - CI：GitHub Actions 每次提交跑单元测试（不依赖数据库）
 
 ---

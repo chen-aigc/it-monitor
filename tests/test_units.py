@@ -1088,3 +1088,119 @@ class TestPooledConnection:
         conn = m.get_db_connection()
         assert conn.raw is new, "死连接应被替换成新连接"
         assert m.metrics_snapshot()["db_reconnects_total"] == 1
+
+
+# --------------------------------------------------------------------------
+# 操作审计（D17）
+# --------------------------------------------------------------------------
+class TestAuditHelpers:
+    @pytest.mark.parametrize("method,path,want", [
+        ("POST", "/add", "新增设备"),
+        ("POST", "/delete/12", "删除设备"),
+        ("POST", "/scan", "手动巡检"),
+        ("POST", "/api/change_password", "修改密码"),
+        ("POST", "/api/ai/config", "修改 AI 配置"),
+        ("POST", "/api/ai/diagnose", "AI 诊断"),
+        ("DELETE", "/whatever", "DELETE /whatever"),
+    ])
+    def test_操作名(self, method, path, want):
+        assert app_module._audit_action(method, path) == want
+
+    def test_摘要里密码和Key只留星号(self):
+        out = app_module._audit_safe_kv({
+            "device_name": "交换机A", "ip_address": "10.0.0.5",
+            "password": "hunter2", "api_key": "sk-abc", "old_password": "x",
+        })
+        assert "交换机A" in out and "10.0.0.5" in out
+        for secret in ("hunter2", "sk-abc"):
+            assert secret not in out
+        assert "password=***" in out and "api_key=***" in out
+
+    def test_AI诊断摘要不存日志正文(self):
+        with app_module.app.test_request_context(
+                "/api/ai/diagnose", method="POST",
+                json={"log": "password=hunter2 10.1.2.3", "device": "收银机-A",
+                      "context": "内网 10.0.0.1"}):
+            detail = app_module._audit_detail("POST", "/api/ai/diagnose")
+        assert "hunter2" not in detail and "10.1.2.3" not in detail and "10.0.0.1" not in detail
+        assert "device=收银机-A" in detail and "log_len=" in detail and "context_len=" in detail
+
+    def test_AI配置摘要Key只留星号(self):
+        with app_module.app.test_request_context(
+                "/api/ai/config", method="POST",
+                json={"enabled": True, "model": "deepseek-chat", "api_key": "sk-real"}):
+            detail = app_module._audit_detail("POST", "/api/ai/config")
+        assert "sk-real" not in detail
+        assert "api_key=***" in detail and "model=deepseek-chat" in detail
+
+
+class TestAuditRecording:
+    def _fake_db(self, captured):
+        class _Cur:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def execute(self, sql, params=None):
+                captured.append((sql, params))
+
+            def executemany(self, sql, params=None):
+                captured.append((sql, params))
+
+            def fetchone(self):
+                return None
+
+            def fetchall(self):
+                return []
+
+        class _Conn:
+            def cursor(self, *a, **k):
+                return _Cur()
+
+            def commit(self):
+                pass
+
+            def close(self):
+                pass
+
+            def rollback(self):
+                pass
+
+        return _Conn()
+
+    def test_登录后新增设备会记审计(self, monkeypatch):
+        import app as m
+        captured = []
+        monkeypatch.setattr(m, "get_db_connection", lambda: self._fake_db(captured))
+        c = m.app.test_client()
+        with c.session_transaction() as sess:
+            sess["logged_in"] = True
+            sess["must_change"] = False
+        r = c.post("/add", data={"device_type": "终端", "device_name": "审计测试机",
+                                 "ip_address": "10.9.9.9", "port": "0"},
+                   headers={"X-Requested-With": "XMLHttpRequest"})
+        assert r.status_code == 200
+        audit = [(s, p) for s, p in captured if "INSERT INTO op_audit" in s]
+        assert audit, "登录后的写操作应写入 op_audit"
+        params = audit[0][1]
+        joined = " ".join(str(x) for x in params)
+        assert "新增设备" in joined and "审计测试机" in joined
+
+    def test_探针上报不记审计(self, monkeypatch):
+        import app as m
+        captured = []
+        monkeypatch.setattr(m, "get_db_connection", lambda: self._fake_db(captured))
+        monkeypatch.setattr(m, "PROBE_TOKEN", "t0ken")
+        c = m.app.test_client()
+        r = c.post("/api/probe/report",
+                   json={"reporter": "pytest", "results": [{"target": "1.1.1.1", "ok": True}]},
+                   headers={"X-Probe-Token": "t0ken"})
+        assert r.status_code == 200
+        assert not [(s, p) for s, p in captured if "INSERT INTO op_audit" in s]
+
+    def test_审计接口要登录(self):
+        import app as m
+        c = m.app.test_client()
+        assert c.get("/api/audit").status_code == 401

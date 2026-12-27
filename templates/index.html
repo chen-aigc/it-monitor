@@ -129,6 +129,50 @@
         </div>
     </div>
 
+    <div class="container pb-4">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fas fa-clipboard-list text-secondary me-2"></i>操作审计</span>
+                <span class="small text-muted" id="auditTotal"></span>
+            </div>
+            <div class="card-body">
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <select id="auditAction" class="form-select" style="max-width:190px">
+                        <option value="">全部操作</option>
+                    </select>
+                    <select id="auditMethod" class="form-select" style="max-width:140px">
+                        <option value="">全部方法</option>
+                        <option value="POST">POST</option>
+                        <option value="PUT">PUT</option>
+                        <option value="PATCH">PATCH</option>
+                        <option value="DELETE">DELETE</option>
+                    </select>
+                    <input id="auditQ" class="form-control" style="max-width:240px" placeholder="搜索：路径 / 摘要 / IP">
+                    <button class="btn btn-outline-primary" onclick="fetchAudit()"><i class="fas fa-rotate me-1"></i>查询</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0 align-middle small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>时间</th>
+                                <th>操作</th>
+                                <th class="hide-mobile">方法</th>
+                                <th class="hide-mobile">路径</th>
+                                <th>结果</th>
+                                <th class="hide-mobile">耗时</th>
+                                <th class="hide-mobile">来源 IP</th>
+                                <th>摘要</th>
+                            </tr>
+                        </thead>
+                        <tbody id="auditTableBody">
+                            <tr><td colspan="8" class="text-center text-muted py-3">加载中...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade" id="pwdModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content" style="border-radius: 16px; border: none;">
@@ -514,10 +558,66 @@
             });
     }
 
+    // ---------------- 操作审计（D17） ----------------
+    function auditCell(text, cls) {
+        const td = document.createElement('td');
+        if (cls) td.className = cls;
+        td.textContent = text == null ? '' : String(text);   // 只用 textContent，不解析 HTML
+        return td;
+    }
+
+    function fetchAudit() {
+        const params = new URLSearchParams();
+        const action = document.getElementById('auditAction').value;
+        const method = document.getElementById('auditMethod').value;
+        const q = document.getElementById('auditQ').value.trim();
+        if (action) params.set('action', action);
+        if (method) params.set('method', method);
+        if (q) params.set('q', q);
+        params.set('limit', '100');
+        fetch(API_BASE + '/api/audit?' + params.toString(), { headers: XHR_HEADERS, credentials: 'include' })
+            .then(r => r.json())
+            .then(d => {
+                if (d.status !== 'ok') return;
+                const sel = document.getElementById('auditAction');
+                if (sel.options.length <= 1 && d.actions) {
+                    const cur = sel.value;
+                    d.actions.forEach(a => {
+                        const o = document.createElement('option');
+                        o.value = a; o.textContent = a; sel.appendChild(o);
+                    });
+                    sel.value = cur;
+                }
+                document.getElementById('auditTotal').textContent = '共 ' + d.total + ' 条';
+                const tb = document.getElementById('auditTableBody');
+                tb.textContent = '';
+                if (!d.items || !d.items.length) {
+                    const tr = document.createElement('tr');
+                    const td = document.createElement('td');
+                    td.colSpan = 8; td.className = 'text-center text-muted py-3'; td.textContent = '暂无记录';
+                    tr.appendChild(td); tb.appendChild(tr); return;
+                }
+                d.items.forEach(it => {
+                    const tr = document.createElement('tr');
+                    tr.appendChild(auditCell(it.created_at));
+                    tr.appendChild(auditCell(it.action));
+                    tr.appendChild(auditCell(it.method, 'hide-mobile'));
+                    tr.appendChild(auditCell(it.path, 'hide-mobile'));
+                    tr.appendChild(it.ok ? auditCell('成功', 'text-success') : auditCell('失败', 'text-danger'));
+                    tr.appendChild(auditCell(it.duration_ms == null ? '-' : it.duration_ms + ' ms', 'hide-mobile'));
+                    tr.appendChild(auditCell(it.ip || '-', 'hide-mobile'));
+                    tr.appendChild(auditCell(it.detail || '-'));
+                    tb.appendChild(tr);
+                });
+            })
+            .catch(() => {});
+    }
+
     if (localStorage.getItem('mustChange') === '1') {
         forcePasswordChange();
     }
     fetchDevices();
+    fetchAudit();
     setInterval(fetchDevices, 10000);
 </script>
 <div style="text-align:center;padding:12px 0 18px;font-size:11px;color:#8a97a6">

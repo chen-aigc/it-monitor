@@ -45,7 +45,7 @@ from urllib.parse import urlparse
 import pymysql
 import requests
 from apscheduler.schedulers.background import BackgroundScheduler
-from flask import Flask, jsonify, render_template, request, session
+from flask import Flask, g, jsonify, render_template, request, session
 import ai_service
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -585,6 +585,138 @@ def client_ip():
 
 
 # --------------------------------------------------------------------------
+# 操作审计（D17）：所有登录后的写操作留痕，供「谁在什么时候删了设备」追查
+# --------------------------------------------------------------------------
+_AUDIT_METHODS = ("POST", "PUT", "PATCH", "DELETE")
+_AUDIT_SKIP_PATHS = {"/login", "/logout", "/api/probe/report"}
+_AUDIT_ACTIONS = {
+    ("POST", "/add"): "新增设备",
+    ("POST", "/scan"): "手动巡检",
+    ("POST", "/api/change_password"): "修改密码",
+    ("POST", "/api/ai/config"): "修改 AI 配置",
+    ("POST", "/api/ai/diagnose"): "AI 诊断",
+}
+_AUDIT_SECRET_HINTS = ("password", "passwd", "pwd", "secret", "token", "api_key", "apikey", "key")
+
+
+def _audit_action(method, path):
+    """给写操作起一个人能看懂的名字。未知路径退回「METHOD path」。"""
+    if method == "POST" and path.startswith("/delete/"):
+        return "删除设备"
+    return _AUDIT_ACTIONS.get((method, path), "%s %s" % (method, path))
+
+
+def _audit_safe_kv(data):
+    """把表单/JSON 字段压成一行摘要；口令、Key、Token 一律只留 *** 不打码值。
+
+    为什么要单独写：审计表是给以后查「谁干了什么」用的，不能变成第二份
+    明文密码 / API Key 存放处，所以这里按字段名拦，不依赖业务代码自觉。
+    """
+    parts = []
+    for k, v in (data or {}).items():
+        key = str(k)
+        low = key.lower()
+        if any(h in low for h in _AUDIT_SECRET_HINTS):
+            parts.append("%s=***" % key)
+            continue
+        s = str(v if v is not None else "").replace("\n", " ").replace("\r", " ").strip()
+        if len(s) > 60:
+            s = s[:60] + "…"
+        parts.append("%s=%s" % (key, s))
+    return ", ".join(parts)[:480]
+
+
+def _audit_detail(method, path):
+    """从请求里取「安全的摘要」：不存密码/Key，AI 日志只存长度不存正文。"""
+    try:
+        if path == "/api/ai/diagnose":
+            data = request.get_json(silent=True) or {}
+            parts = []
+            if data.get("device"):
+                parts.append("device=%s" % str(data.get("device"))[:60])
+            if data.get("log"):
+                parts.append("log_len=%d" % len(str(data.get("log"))))
+            if data.get("context"):
+                parts.append("context_len=%d" % len(str(data.get("context"))))
+            return ", ".join(parts)[:480]
+        if path == "/api/ai/config":
+            data = request.get_json(silent=True) or {}
+            parts = []
+            for k in ("enabled", "base_url", "model"):
+                if k in data:
+                    parts.append("%s=%s" % (k, str(data.get(k))[:80]))
+            if data.get("api_key"):
+                parts.append("api_key=***")
+            return ", ".join(parts)[:480]
+        if path.startswith("/delete/"):
+            vid = (request.view_args or {}).get("device_id", "")
+            return "id=%s" % vid
+        if path == "/api/change_password":
+            return "修改管理员密码"
+        if path == "/scan":
+            return "手动触发巡检"
+        if request.form:
+            return _audit_safe_kv(request.form.to_dict())
+        data = request.get_json(silent=True) or {}
+        if isinstance(data, dict):
+            return _audit_safe_kv(data)
+    except Exception as exc:  # noqa: BLE001
+        log.debug("审计摘要生成失败（忽略）：%s", exc)
+    return ""
+
+
+def _write_audit(operator, method, path, action, detail, status_code, ok, ip, duration_ms):
+    """落一条审计记录；失败只记日志，绝不影响业务响应。"""
+    try:
+        conn = get_db_connection()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO op_audit (operator, method, path, action, detail, "
+                    "status_code, ok, ip, duration_ms) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (operator, method, path[:200], action[:64], detail[:500],
+                     int(status_code), 1 if ok else 0, ip[:64], int(duration_ms)),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("写操作审计失败（忽略，不影响业务）：%s", exc)
+
+
+@app.before_request
+def audit_before():
+    """记下操作人与开始时间：改密视图会清 session，所以必须在进视图前抓。"""
+    if request.method in _AUDIT_METHODS:
+        g._audit_start = time.time()
+        g._audit_actor = "admin" if session.get("logged_in") else None
+
+
+@app.after_request
+def audit_after(response):
+    """所有登录后的写操作落一条 op_audit（排除登录/登出/探针上报）。"""
+    actor = getattr(g, "_audit_actor", None)
+    if not actor or request.method not in _AUDIT_METHODS or request.path in _AUDIT_SKIP_PATHS:
+        return response
+    try:
+        action = _audit_action(request.method, request.path)
+        ok = response.status_code < 400
+        try:
+            body = response.get_json(silent=True)
+            if isinstance(body, dict) and body.get("status") == "error":
+                ok = False
+        except Exception:  # noqa: BLE001
+            pass
+        detail = _audit_detail(request.method, request.path)
+        dur = int((time.time() - getattr(g, "_audit_start", time.time())) * 1000)
+        _write_audit(actor, request.method, request.path, action, detail,
+                     response.status_code, ok, client_ip(), dur)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("操作审计异常（忽略，不影响业务）：%s", exc)
+    return response
+
+
+# --------------------------------------------------------------------------
 # 数据库
 # --------------------------------------------------------------------------
 _DB_LOCAL = threading.local()
@@ -693,6 +825,23 @@ def ensure_schema():
             digest_date DATE PRIMARY KEY,
             summary     TEXT NOT NULL,
             created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS op_audit (
+            id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+            created_at  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+            operator    VARCHAR(32)  NOT NULL DEFAULT '',
+            method      VARCHAR(10)  NOT NULL,
+            path        VARCHAR(200) NOT NULL,
+            action      VARCHAR(64)  NOT NULL DEFAULT '',
+            detail      VARCHAR(500) NOT NULL DEFAULT '',
+            status_code INT          NOT NULL DEFAULT 0,
+            ok          TINYINT(1)   NOT NULL DEFAULT 0,
+            ip          VARCHAR(64)  NOT NULL DEFAULT '',
+            duration_ms INT          NOT NULL DEFAULT 0,
+            KEY idx_created (created_at),
+            KEY idx_action (action)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """,
     ]
@@ -1399,6 +1548,62 @@ def ai_digests():
         if r.get("digest_date") is not None:
             r["digest_date"] = r["digest_date"].strftime("%Y-%m-%d")
     return jsonify({"status": "ok", "digests": rows})
+
+
+@app.route("/api/audit")
+@login_required
+def api_audit():
+    """操作审计列表（D17）：登录后按操作 / 方法 / 关键词筛选最近的写操作记录。"""
+    action = (request.args.get("action") or "").strip()[:64]
+    method = (request.args.get("method") or "").strip().upper()[:10]
+    operator = (request.args.get("operator") or "").strip()[:32]
+    q = (request.args.get("q") or "").strip()[:100]
+    try:
+        limit = int(request.args.get("limit", 50))
+    except (TypeError, ValueError):
+        limit = 50
+    limit = max(1, min(limit, 200))
+
+    where, params = [], []
+    if action:
+        where.append("action = %s")
+        params.append(action)
+    if method:
+        where.append("method = %s")
+        params.append(method)
+    if operator:
+        where.append("operator = %s")
+        params.append(operator)
+    if q:
+        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        where.append("(path LIKE %s OR action LIKE %s OR detail LIKE %s OR ip LIKE %s)")
+        params.extend([like, like, like, like])
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor(pymysql.cursors.DictCursor) as cur:
+            cur.execute("SELECT COUNT(*) AS n FROM op_audit" + clause, tuple(params))
+            total = int((cur.fetchone() or {}).get("n") or 0)
+            cur.execute(
+                "SELECT id, created_at, operator, method, path, action, detail, "
+                "status_code, ok, ip, duration_ms FROM op_audit" + clause +
+                " ORDER BY id DESC LIMIT %s",
+                tuple(params + [limit]),
+            )
+            rows = cur.fetchall()
+            cur.execute("SELECT DISTINCT action FROM op_audit ORDER BY action")
+            actions = [r["action"] for r in cur.fetchall()]
+            cur.execute("SELECT DISTINCT operator FROM op_audit ORDER BY operator")
+            operators = [r["operator"] for r in cur.fetchall()]
+    finally:
+        conn.close()
+    for r in rows:
+        if r.get("created_at") is not None:
+            r["created_at"] = r["created_at"].strftime("%Y-%m-%d %H:%M:%S")
+        r["ok"] = bool(r.get("ok"))
+    return jsonify({"status": "ok", "total": total, "items": rows,
+                    "actions": actions, "operators": operators})
 
 
 @app.route("/login", methods=["POST"])
