@@ -1,6 +1,7 @@
 {
   "_说明": "把这个文件复制成 agent.json（去掉 .example），然后填下面的值",
-  "server": "http://your-server-ip",
+  "server": "https://monitor.example.com",
+  "_server说明": "生产必须 https（令牌走请求头）；本地纯 HTTP 调试才加 \"allow_http\": true",
   "token": "请填写与服务器 .env 中 PROBE_TOKEN 相同的值",
   "reporter": "lan-agent-1",
   "interval": 60,

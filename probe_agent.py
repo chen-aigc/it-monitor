@@ -112,7 +112,14 @@ def tcp_check(host, port, timeout=1.5):
 # 上报
 # --------------------------------------------------------------------------
 def report(cfg, results):
-    url = cfg["server"].rstrip("/") + "/api/probe/report"
+    server = str(cfg.get("server") or "").strip().rstrip("/")
+    # 令牌在请求头里：生产必须走 HTTPS。老配置如果是 http:// 会被拒绝，
+    # 只有本地纯内网自测可在 agent.json 里显式写 "allow_http": true。
+    if server.lower().startswith("http://") and not cfg.get("allow_http"):
+        return None, "server 必须用 https://（本地自测可在 agent.json 加 \"allow_http\": true）"
+    if not server.lower().startswith(("http://", "https://")):
+        return None, "server 必须以 http:// 或 https:// 开头"
+    url = server + "/api/probe/report"
     body = json.dumps({
         "reporter": cfg.get("reporter", "lan-agent"),
         "results": results,

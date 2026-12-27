@@ -3,7 +3,7 @@
 AI 运维助手 · 服务层
 ====================
 职责：
-    1. 日志脱敏（发送给大模型前，抹掉内网 IP / 库名 / 口令 / 邮箱）
+    1. 日志脱敏（发送给大模型前，抹掉 IP / 库名 / 口令 / 邮箱 / API Key）
     2. 调用大模型（OpenAI 兼容协议：DeepSeek / Kimi / 通义 / Ollama 通吃）
     3. 组装提示词（含滚动摘要，防止上下文无限增长）
 
@@ -11,6 +11,15 @@ AI 运维助手 · 服务层
     本模块**只负责把文本变文本**。
     返回的建议只渲染到页面上给人看，永远不解析成命令、不执行任何系统操作。
     这是「AI 只读」原则的代码级落点——想加「一键执行」之前，请先想清楚后果。
+
+脱敏为什么这么写（2026-12-27 加固）：
+    旧正则踩了四个坑，全部由单测钉住：
+      1) 10.x / 127.x 只匹配三段 → 输出「10.1.X.X.3」，最后一段漏了；
+      2) 公网 IP 按「首段在排除名单就跳过」→ 172.15.x.x、192.31.x.x 完全不打码；
+      3) JSON 写法 `"password": "..."` 关键词后隔着引号，匹配不到；
+      4) 裸 `sk-...` / `Authorization: Bearer ...` / IPv6 完全没覆盖。
+    现在用「一个 IPv4 正则 + 按数值判断私网/公网」替代两条互相打架的正则，
+    并补上 IPv6、Bearer、常见 Key 前缀与 JSON 引号键。
 """
 
 import json
@@ -24,18 +33,57 @@ DEFAULT_MODEL = "deepseek-chat"
 # --------------------------------------------------------------------------
 # 脱敏
 # --------------------------------------------------------------------------
-# 私网 / 保留网段：只保留前两段，后两段打码
-_PRIVATE_IP = re.compile(
-    r"\b(10|127|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.(\d{1,3})\.(\d{1,3})\b"
+# 统一匹配四段 IPv4，再按数值判断私网/公网（旧版两条正则打架，10.x 会漏最后一段）
+_IPV4 = re.compile(r"\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b")
+# IPv6（完整 8 段 / 各种 :: 压缩写法）；至少含 :: 或多段，避免误伤 HH:MM:SS 时间戳
+_IPV6 = re.compile(
+    r"(?<![\w:])("
+    r"(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|"
+    r"(?:[0-9A-Fa-f]{1,4}:){1,7}:|"
+    r"(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{1,4}|"
+    r"(?:[0-9A-Fa-f]{1,4}:){1,5}(?::[0-9A-Fa-f]{1,4}){1,2}|"
+    r"(?:[0-9A-Fa-f]{1,4}:){1,4}(?::[0-9A-Fa-f]{1,4}){1,3}|"
+    r"(?:[0-9A-Fa-f]{1,4}:){1,3}(?::[0-9A-Fa-f]{1,4}){1,4}|"
+    r"(?:[0-9A-Fa-f]{1,4}:){1,2}(?::[0-9A-Fa-f]{1,4}){1,5}|"
+    r"[0-9A-Fa-f]{1,4}:(?::[0-9A-Fa-f]{1,4}){1,6}|"
+    r":(?:(?::[0-9A-Fa-f]{1,4}){1,7}|:)"
+    r")(?![\w:])"
 )
-# 其他 IPv4：保留第一段
-_PUBLIC_IP = re.compile(r"\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+# 键名允许带 JSON 引号（旧版对 {"password": "x"} 完全不匹配）
 _PASSWORD = re.compile(
-    r"(?i)(password|passwd|pwd|secret|token|api[_-]?key)\s*[=:]\s*(\"[^\"]*\"|'[^']*'|\S+)"
+    r"(?i)([\"']?(?:password|passwd|pwd|secret|token|api[_-]?key)[\"']?\s*[=:]\s*)"
+    r"(\"[^\"]*\"|'[^']*'|\S+)"
 )
-_DBNAME = re.compile(r"(?i)\b(database|dbname|schema)\s*[=:]\s*[\w-]+")
+_DBNAME = re.compile(
+    r"(?i)(\b[\"']?(?:database|dbname|schema)[\"']?\s*[=:]\s*)([\"']?[\w-]+[\"']?)"
+)
 _DSN = re.compile(r"(?i)(mysql|postgres|redis)://[^\s\"'<>]+")
+# Authorization 头 / 裸 Key（旧版只认「关键字=值」，裸 sk- 与 Bearer 会原样发出去）
+_BEARER = re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}")
+_RAW_KEY = re.compile(
+    r"\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"
+)
+
+
+def _mask_ipv4(m):
+    """私网 / 保留网段保留前两段，其余打码；公网整段打码。
+
+    保留前两段而不是首段：10/172/192 只留首段信息量太低，留前两段仍能看出「同一网段」。
+    """
+    a, b, c, d = (int(x) for x in m.groups())
+    if any(x > 255 for x in (a, b, c, d)):
+        return m.group(0)          # 不是合法 IPv4（如版本号 1.2.3.999），不乱改
+    private = (
+        a == 10 or a == 127
+        or (a == 172 and 16 <= b <= 31)
+        or (a == 192 and b == 168)
+        or (a == 169 and b == 254)      # link-local
+        or (a == 100 and 64 <= b <= 127)  # CGNAT
+    )
+    if private:
+        return "%d.%d.X.X" % (a, b)
+    return "X.X.X.X"
 
 
 def sanitize(text, max_len=6000, extra_words=None):
@@ -50,22 +98,15 @@ def sanitize(text, max_len=6000, extra_words=None):
     original = text
     text = str(text)
 
-    # 顺序很重要：连接串 / 口令 先于 IP 和邮箱，否则会被拆碎导致匹配不到
+    # 顺序很重要：连接串 / 口令 / Key 先于 IP 和邮箱，否则会被拆碎导致匹配不到
     text = _DSN.sub("<数据库连接串>", text)
-    text = _PASSWORD.sub(lambda m: "%s=<已隐藏>" % m.group(1), text)
-    text = _DBNAME.sub(lambda m: "%s=<库名>" % m.group(1), text)
+    text = _PASSWORD.sub(lambda m: m.group(1) + "<已隐藏>", text)
+    text = _DBNAME.sub(lambda m: m.group(1) + "<库名>", text)
+    text = _BEARER.sub(lambda m: m.group(1) + "<已隐藏>", text)
+    text = _RAW_KEY.sub("<API Key>", text)
 
-    # 私网 IP：192.168.1.50 -> 192.168.X.X
-    text = _PRIVATE_IP.sub(lambda m: "%s.%s.X.X" % (m.group(1), m.group(2)), text)
-
-    # 公网 IP：203.0.113.45 -> X.X.X.X
-    def _mask_public(m):
-        first = m.group(1)
-        if first in ("10", "127", "172", "192", "0", "255"):
-            return m.group(0)
-        return "%s.X.X.X" % first
-
-    text = _PUBLIC_IP.sub(_mask_public, text)
+    text = _IPV4.sub(_mask_ipv4, text)
+    text = _IPV6.sub("<IPv6>", text)
     text = _EMAIL.sub("<邮箱>", text)
 
     # 额外敏感词（库名、库用户名等）

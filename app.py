@@ -26,6 +26,8 @@ IT 资产监控台 · 后端（加固版）
   ENABLE_SCHEDULER    默认 1，设 0 关闭定时巡检（多进程部署时只让一个进程开）
 """
 
+import hmac
+import ipaddress
 import logging
 import json
 import os
@@ -38,6 +40,7 @@ import time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
+from urllib.parse import urlparse
 
 import pymysql
 import requests
@@ -259,8 +262,9 @@ def _metrics_allowed():
         return True
     if not METRICS_TOKEN:
         return False
-    got = request.headers.get("X-Metrics-Token") or request.args.get("token") or ""
-    return got == METRICS_TOKEN
+    # 只认请求头：查询串里的 token 会进 Nginx access log / 浏览器历史
+    got = request.headers.get("X-Metrics-Token") or ""
+    return bool(got) and hmac.compare_digest(got, METRICS_TOKEN)
 
 
 SELF_CHECK_INTERVAL_MIN = int(env("SELF_CHECK_INTERVAL_MIN", "5"))
@@ -305,7 +309,8 @@ def save_ai_api_key(value):
         写库 = 明文躺在数据库和备份里，拖库即泄露；
         写 .env 则和「数据库密码」同一个信任边界，且不用引入加密依赖。
     """
-    value = (value or "").strip()
+    # 去掉换行：Key 写进 .env 是一行一个键，换行会注入其它环境变量
+    value = (value or "").strip().replace("\r", "").replace("\n", "")
     os.environ["AI_API_KEY"] = value
 
     path = _env_file_path()
@@ -331,6 +336,34 @@ def save_ai_api_key(value):
         pass
     os.replace(tmp, path)
     log.info("AI API Key 已写入 .env（权限 0600，不进数据库）")
+
+
+def _validate_ai_base_url(url):
+    """校验后台填写的模型接口地址：只允许 http(s)，拒绝云元数据 / 链路本地地址。
+
+    为什么要拦：这个地址是服务端主动去请求的（SSRF 面）。管理员虽可信，
+    但填成 http://169.254.169.254/... 就会让服务器替人去读云主机的元数据/内网服务。
+    本地 Ollama（127.0.0.1 / localhost）是正常用法，保留放行。
+    """
+    url = (url or "").strip()
+    if not url or len(url) > 300:
+        return False, "接口地址不合法"
+    try:
+        u = urlparse(url)
+    except Exception:  # noqa: BLE001
+        return False, "接口地址不合法"
+    if u.scheme not in ("http", "https") or not u.hostname:
+        return False, "接口地址必须以 http:// 或 https:// 开头"
+    host = u.hostname.lower().strip("[]")
+    if host == "metadata.google.internal" or host.endswith(".internal"):
+        return False, "接口地址不允许指向云元数据 / 内网保留域名"
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None and (ip.is_link_local or ip.is_multicast or ip.is_unspecified):
+        return False, "接口地址不允许指向链路本地 / 组播 / 未指定地址"
+    return True, ""
 
 
 def migrate_ai_key_from_db():
@@ -457,8 +490,9 @@ app.config.update(
 )
 
 if TRUST_PROXY:
-    # 在 Nginx 后面时，把 X-Forwarded-For / Proto 还原成真实值
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    # 在 Nginx 后面时，把 X-Forwarded-For / Proto 还原成真实值。
+    # 不开 x_host：Host 用来做 CSRF 同源判断，不应信任客户端可透传的 X-Forwarded-Host
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
 if CORS_ORIGINS:
     from flask_cors import CORS
@@ -472,6 +506,9 @@ failed_attempts = {}
 LOCKOUT_TIME = 300
 MAX_ATTEMPTS = 5
 
+if not COOKIE_SECURE:
+    log.warning("COOKIE_SECURE 未开启：Cookie 没有 Secure 标记；线上 HTTPS 环境请在 .env 设 COOKIE_SECURE=1")
+
 # ---- 巡检冷却：同一 IP 两次 /scan 的最小间隔（秒）
 SCAN_COOLDOWN = int(env("SCAN_COOLDOWN_SECONDS", "10"))
 _last_scan = {}
@@ -481,6 +518,9 @@ _scan_lock = threading.Lock()
 # --------------------------------------------------------------------------
 # 安全防线：CSRF（同源校验）
 # --------------------------------------------------------------------------
+_CSRF_EXEMPT_PATHS = {"/api/probe/report"}   # 探针用 X-Probe-Token 鉴权，不依赖 Cookie
+
+
 def _host_only(value):
     """把 http://1.2.3.4:5000/xx 或 1.2.3.4:5000 归一成 1.2.3.4。"""
     if not value:
@@ -518,19 +558,26 @@ def must_change_guard():
 def csrf_guard():
     """对写操作做同源校验，防止第三方页面借登录态发请求。
 
-    浏览器跨站 POST 一定会带 Origin；没有 Origin/Referer 的多为脚本或 App
-    客户端，这里放行（否则会误伤 HBuilderX 打包的 App）。
+    2026-12-27 加固：以前「没有 Origin/Referer 就直接放行」，属于默认放行；
+    现在要求：要么 Origin/Referer 同源，要么带 X-Requested-With: XMLHttpRequest。
+    跨站表单 / <img> 无法设置自定义请求头（会触发 CORS 预检并被拦截），
+    而自家的网页 / App（同源 fetch）统一带这个头，所以既挡住 CSRF 又不误伤。
     """
+    if request.path in _CSRF_EXEMPT_PATHS:
+        return None
     if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
         return None
     source = request.headers.get("Origin") or request.headers.get("Referer") or ""
-    if not source:
+    if source and _host_only(source) == _host_only(request.host):
         return None
-    if _host_only(source) != _host_only(request.host):
+    if not source and request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return None
+    if source:
         log.warning("CSRF 拦截：source=%s host=%s path=%s",
                     source, request.host, request.path)
-        return jsonify({"status": "error", "msg": "非法来源请求"}), 403
-    return None
+    else:
+        log.warning("CSRF 拦截：缺少 Origin/Referer 且未带 X-Requested-With path=%s", request.path)
+    return jsonify({"status": "error", "msg": "非法来源请求"}), 403
 
 
 def client_ip():
@@ -1148,17 +1195,18 @@ def web_login():
 @app.route("/health")
 def health():
     """健康检查：给 Nginx / 监控系统探活用，不需要登录。"""
-    db_ok, db_err = True, None
+    db_ok = True
     try:
         conn = get_db_connection()
         conn.close()
     except Exception as exc:  # noqa: BLE001
-        db_ok, db_err = False, str(exc)
+        db_ok = False
+        # 异常原文只进服务端日志：返回给公网会带出主机/库名等连接细节
+        log.warning("健康检查数据库异常：%s", exc)
     return jsonify(
         {
             "status": "ok" if db_ok else "degraded",
             "db": db_ok,
-            "db_error": db_err,
             "scheduler": ENABLE_SCHEDULER,
             "time": time.strftime("%Y-%m-%d %H:%M:%S"),
         }
@@ -1195,7 +1243,7 @@ def probe_report():
     if not token:
         body = request.get_json(silent=True) or {}
         token = body.get("token") or ""
-    if token != PROBE_TOKEN:
+    if not hmac.compare_digest(token, PROBE_TOKEN):
         log.warning("探针令牌错误，来自 %s", client_ip())
         return jsonify({"status": "error", "msg": "探针令牌错误"}), 401
 
@@ -1260,7 +1308,11 @@ def ai_config():
     if "enabled" in data:
         _cfg_set("ai_enabled", "1" if data.get("enabled") else "0")
     if data.get("base_url"):
-        _cfg_set("ai_base_url", str(data["base_url"]).strip())
+        base_url = str(data["base_url"]).strip()
+        ok_url, why = _validate_ai_base_url(base_url)
+        if not ok_url:
+            return jsonify({"status": "error", "msg": why}), 400
+        _cfg_set("ai_base_url", base_url)
     if data.get("model"):
         _cfg_set("ai_model", str(data["model"]).strip())
     if data.get("api_key"):
@@ -1289,12 +1341,20 @@ def ai_diagnose():
     if not raw:
         return jsonify({"status": "error", "msg": "日志内容为空"}), 400
 
-    device = (data.get("device") or "").strip()[:100] or None
-    context = (data.get("context") or "").strip()[:800] or None
+    extra_words = [DB_CONFIG.get("database"), DB_CONFIG.get("user")]
+    device_raw = (data.get("device") or "").strip()[:100]
+    context_raw = (data.get("context") or "").strip()[:800]
 
-    clean, masked = ai_service.sanitize(
-        raw, extra_words=[DB_CONFIG.get("database"), DB_CONFIG.get("user")]
-    )
+    clean, masked = ai_service.sanitize(raw, extra_words=extra_words)
+    # 设备名 / 补充背景也是用户填的自由文本，同样脱敏后才允许进 prompt
+    device = None
+    if device_raw:
+        device, dev_masked = ai_service.sanitize(device_raw, max_len=100, extra_words=extra_words)
+        masked = masked or dev_masked
+    context = None
+    if context_raw:
+        context, ctx_masked = ai_service.sanitize(context_raw, max_len=800, extra_words=extra_words)
+        masked = masked or ctx_masked
     messages = ai_service.build_messages(
         clean, context=context, digest=latest_digest(), device=device
     )
@@ -1308,7 +1368,8 @@ def ai_diagnose():
 
     metric_add("ai_diagnoses_total")
     try:
-        save_diagnosis(raw[:2000], result["content"], result["model"], masked)
+        # 入库的是脱敏后的文本，不是 raw —— 否则密码/IP 会明文进数据库和备份
+        save_diagnosis(clean[:2000], result["content"], result["model"], masked)
     except Exception as exc:  # noqa: BLE001
         log.warning("诊断记录写入失败：%s", exc)
 
@@ -1357,6 +1418,7 @@ def login():
 
     if ok:
         failed_attempts.pop(client_ip, None)
+        session.clear()
         session["logged_in"] = True
         session.permanent = False
         # 首次登录（或用默认密码初始化）必须改密后才能用其它接口
@@ -1373,7 +1435,7 @@ def login():
     return jsonify({"status": "error", "msg": "密码错误"})
 
 
-@app.route("/logout", methods=["POST", "GET"])
+@app.route("/logout", methods=["POST"])
 def logout():
     session.pop("logged_in", None)
     return jsonify({"status": "success"})
@@ -1405,6 +1467,11 @@ def change_password():
         conn.close()
     # 改密后立即失效当前会话，强制重新登录
     session.clear()
+    # 初始密码文件不再需要：留在磁盘上只会成为额外的明文凭据
+    try:
+        os.remove(os.path.join(BASE_DIR, ".admin_password"))
+    except OSError:
+        pass
     log.info("管理员密码已修改，当前会话已失效")
     return jsonify({"status": "success"})
 
@@ -1499,7 +1566,7 @@ def delete_device(device_id):
     return jsonify({"status": "success"})
 
 
-@app.route("/scan")
+@app.route("/scan", methods=["POST"])
 @login_required
 def manual_scan():
     ip = client_ip()

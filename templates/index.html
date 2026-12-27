@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>IT资产监控台</title>
-    <link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+<link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/font-awesome/6.0.0/css/all.min.css" integrity="sha384-3B6NwesSXE7YJlcLI9RpRqGf2p/EgVH8BgoKTaUrmKNDkHPStTQ3EyoYjCGXaOTS" crossorigin="anonymous">
     <style>
         body { background-color: #f4f7f9; font-family: sans-serif; }
         .app-header { background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: white; padding: 16px 20px; position: sticky; top: 0; z-index: 100; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 12px rgba(30, 60, 114, 0.2); }
@@ -186,13 +186,15 @@
 
 <div id="toast"><i class="fas fa-check-circle me-2 text-success"></i><span id="toastMsg"></span></div>
 
-<script src="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.0/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
 <script>
     // =========================================================================
     // 走同源相对路径：由 Nginx 把 /login /api/ /add /scan /delete/ 反代到后端。
     // 这样不需要跨域、不需要把 5000 端口暴露到公网。
     // 本地直连调试时才临时改成 'http://127.0.0.1:5000'
     const API_BASE = '';
+    // CSRF 防护：写操作必须带这个自定义头（跨站表单设不了；同源 fetch 可以）
+    const XHR_HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
     // =========================================================================
 
     if (localStorage.getItem('isLogin') !== 'true') {
@@ -218,7 +220,7 @@
 
     function logout() {
         if (confirm('确定要退出当前系统吗？')) {
-            fetch(API_BASE + '/logout', { credentials: 'include' })
+            fetch(API_BASE + '/logout', { method: 'POST', headers: XHR_HEADERS, credentials: 'include' })
                 .finally(() => {
                     localStorage.removeItem('isLogin');
                     window.location.href = window.plus ? 'login.html' : '/login.html';
@@ -309,7 +311,7 @@
     }
 
     function fetchDevices() {
-        fetch(API_BASE + '/api/devices', { credentials: 'include' })
+        fetch(API_BASE + '/api/devices', { headers: XHR_HEADERS, credentials: 'include' })
             .then(res => {
                 if (res.status === 403) {
                     // 服务端要求改密（session.must_change）
@@ -376,7 +378,7 @@
         data.append('ip_address', document.getElementById('ipAddress').value);
         data.append('port', document.getElementById('port').value || 0);
 
-        fetch(API_BASE + '/add', { method: 'POST', body: data, credentials: 'include' })
+        fetch(API_BASE + '/add', { method: 'POST', headers: XHR_HEADERS, body: data, credentials: 'include' })
             .then(res => res.json())
             .then(resData => {
                 if (resData.status !== 'success') { return showToast(resData.msg || "保存失败", true); }
@@ -390,7 +392,7 @@
 
     function delDevice(id) {
         if (confirm('确定删除？')) {
-            fetch(API_BASE + '/delete/' + id, { method: 'POST', credentials: 'include' })
+            fetch(API_BASE + '/delete/' + id, { method: 'POST', headers: XHR_HEADERS, credentials: 'include' })
                 .then(() => { fetchDevices(); showToast("已删除"); });
         }
     }
@@ -399,7 +401,7 @@
         const btn = document.getElementById('scanBtn');
         btn.innerHTML = '巡检中...';
         btn.disabled = true;
-        fetch(API_BASE + '/scan', { credentials: 'include' })
+        fetch(API_BASE + '/scan', { method: 'POST', headers: XHR_HEADERS, credentials: 'include' })
             .then(() => {
                 fetchDevices();
                 btn.innerHTML = '<i class="fas fa-sync-alt me-1"></i>一键巡检';
@@ -421,7 +423,7 @@
         const data = new URLSearchParams();
         data.append('old_password', oldPwd);
         data.append('new_password', newPwd);
-        fetch(API_BASE + '/api/change_password', { method: 'POST', body: data, credentials: 'include' })
+        fetch(API_BASE + '/api/change_password', { method: 'POST', headers: XHR_HEADERS, body: data, credentials: 'include' })
             .then(res => res.json()).then(resData => {
                 if (resData.status === 'success') {
                     localStorage.removeItem('mustChange');
@@ -434,7 +436,7 @@
 
     // ---------------- AI 诊断 ----------------
     function openAiConfig() {
-        fetch(API_BASE + '/api/ai/config', { credentials: 'include' })
+        fetch(API_BASE + '/api/ai/config', { headers: XHR_HEADERS, credentials: 'include' })
             .then(r => r.json())
             .then(d => {
                 document.getElementById('aiEnabled').checked = !!d.enabled;
@@ -459,7 +461,7 @@
 
         fetch(API_BASE + '/api/ai/config', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             credentials: 'include',
             body: JSON.stringify(payload)
         })
@@ -483,7 +485,7 @@
 
         fetch(API_BASE + '/api/ai/diagnose', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             credentials: 'include',
             body: JSON.stringify({
                 log: log,

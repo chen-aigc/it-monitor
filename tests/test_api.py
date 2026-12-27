@@ -38,6 +38,8 @@ PROBE_TOKEN = os.getenv("PROBE_TOKEN", "")
 HEADERS = {
     "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"),
+    # 2026-12-27 CSRF 加固：写操作（登录/新增/删除/巡检/改密）要求带这个头
+    "X-Requested-With": "XMLHttpRequest",
 }
 
 TIMEOUT = 10
@@ -297,8 +299,8 @@ def test_xss_payload_stored_as_plain_text(auth):
 @pytest.mark.security
 def test_scan_cooldown(auth):
     """/scan 10 秒内第二次调用应返回 429。"""
-    first = auth.get(BASE_URL + "/scan", timeout=TIMEOUT)
-    second = auth.get(BASE_URL + "/scan", timeout=TIMEOUT)
+    first = auth.post(BASE_URL + "/scan", timeout=TIMEOUT)
+    second = auth.post(BASE_URL + "/scan", timeout=TIMEOUT)
     assert first.status_code in (200, 429)
     assert second.status_code == 429, "巡检冷却没有生效"
 

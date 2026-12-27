@@ -57,10 +57,10 @@
 <body>
 
 <h1>IT 资产监控台 · 系统架构</h1>
-<div class="sub">Flask + MySQL + Nginx + 阿里云 · 云端探针 + 内网 Agent 双路监控 · 钉钉告警 · AI 日志诊断（六类脱敏）· 单机部署、可观测、可回滚</div>
+<div class="sub">Flask + MySQL + Nginx + 阿里云 · 云端探针 + 内网 Agent 双路监控 · 钉钉告警 · AI 日志诊断（多类脱敏）· 单机部署、可观测、可回滚</div>
 <div class="meta">
   <div><b>部署形态</b> · 单台云主机（systemd）· 应用仅监听 127.0.0.1:5000，公网只开 Nginx 80/443</div>
-  <div><b>开源仓库</b> github.com/chen-aigc/it-monitor · 配置与密钥全部外置（.env / .flask_secret，0600）</div>
+  <div><b>开源仓库</b> github.com/chen-aigc/it-monitor · 配置与密钥全部外置（.env / .flask_secret / .admin_password，0600）</div>
 </div>
 
 <!-- ============================ ① 客户端 ============================ -->
@@ -99,7 +99,7 @@
   <div class="knt">关键数字</div>
   <div class="l">应用 3 文件 · 约 <b>1,660</b> 行 · 路由 <b>16</b> 条</div>
   <div class="l">数据表 <b>5</b> 张：设备 / 探针上报 / 诊断 / 摘要 / 配置</div>
-  <div class="l">测试 <b>76</b> 单元 + <b>22</b> 集成 <i>（CI 跑单元）</i></div>
+  <div class="l">测试 <b>93</b> 单元 + <b>22</b> 集成 <i>（CI 跑单元）</i></div>
   <div class="l">巡检 <b>每 60 s</b> 一轮 · 手动 <b>10 s</b> 冷却</div>
   <div class="l">告警兜底 <b>3</b> 层 <i>（重试 → 备用 → 落盘补发）</i></div>
   <div class="l">指标 <b>15</b> 个 <i>（/metrics）</i> · 自检 <b>每 5 min</b></div>
@@ -109,7 +109,7 @@
 <!-- ============================ ② Nginx ============================ -->
 <div class="layer" style="left:64px;top:400px;width:1436px;height:140px;--tint:#eef2ff;--tint-b:#d3dcf7;--layer-ac:#4b5fd6;">
   <div class="lt"><span class="no">②</span>接入层 · Nginx（公网 80 / 443）</div>
-  <div class="ln">HTTPS 模板：443 + 301 跳转 + HSTS + 安全响应头 + access_log · 应用不在公网暴露</div>
+  <div class="ln">HTTPS 模板：443 + 301 跳转 + HSTS + 安全响应头 + CSP + access_log · 应用不在公网暴露</div>
 
   <div class="card sm" style="left:24px;top:52px;width:1388px;height:70px;--ac:#4b5fd6;font-size:12px;line-height:1.75;">
     <div class="l"><b>反向代理</b> 127.0.0.1:5000（proxy_params：Host / X-Real-IP / X-Forwarded-For → 供 CSRF 同源校验） · <b>静态资源托管</b> · <b>UA 黑名单</b> · <b>limit_req</b> 限流 单 IP 10 r/s、突发 20 · <b>limit_conn</b> 并发控制</div>
@@ -120,14 +120,14 @@
 <!-- ============================ ③ Flask 应用 ============================ -->
 <div class="layer" style="left:64px;top:560px;width:1436px;height:510px;--tint:#f6f3ff;--tint-b:#ddd3f5;--layer-ac:var(--ac-be);">
   <div class="lt"><span class="no">③</span>应用层 · Flask app.py — 仅监听 127.0.0.1:5000 · 单进程多线程</div>
-  <div class="ln">会话密钥启动时随机生成 → .flask_secret（0600）· 写操作校验 Origin / Host（CSRF 同源，跨站 403）· 请求体上限 2 MB</div>
+  <div class="ln">会话密钥启动时随机生成 → .flask_secret（0600）· 写操作同源校验（Origin/Referer 或 X-Requested-With，缺头 403）· 请求体上限 2 MB</div>
 
   <div class="card sm" style="left:24px;top:56px;width:460px;height:190px;--ac:var(--ac-front);">
     <h3>鉴权与安全 <small>登录 / 锁定 / 会话</small></h3>
     <div class="l">· 登录 / 退出 / 改密（改密后清空会话强制下线）</div>
     <div class="l">· 连续失败 <b>5 次</b> → 锁定 <b>300 s</b>（按 IP）</div>
     <div class="l">· 会话密钥随机化：缺省用 <span class="k">secrets</span> 生成写 <span class="k">.flask_secret</span>（0600），杜绝默认密钥伪造登录</div>
-    <div class="l">· CSRF 同源校验：写操作校验 Origin 与 Host</div>
+    <div class="l">· CSRF：写操作校验 Origin/Host；无来源时必须带 <span class="k">X-Requested-With: XMLHttpRequest</span>；探针接口用令牌豁免</div>
     <div class="l">· 探活：<span class="k">ping -c1 -W1</span>（3 s 超时）/ TCP 连接 1.5 s；域名用 TCP 探活（也避开命令注入）</div>
   </div>
 
@@ -143,7 +143,7 @@
 
   <div class="card sm" style="left:984px;top:56px;width:428px;height:190px;--ac:var(--ac-ai);">
     <h3>AI 日志诊断 <small>ai_service.py</small></h3>
-    <div class="l">· 粘贴报错日志 → <b>六类脱敏</b>：私网 IP / 公网 IP / 邮箱 / 口令 / 连接串 / 库名与库用户（<span class="k">sanitize</span>，≤6000 字）</div>
+    <div class="l">· 粘贴报错日志 → <b>多类脱敏</b>：IPv4（私网/公网）/ IPv6 / 邮箱 / 口令与 Token（含 JSON 写法）/ Bearer 与裸 Key / 连接串 / 库名（<span class="k">sanitize</span>，≤6000 字）</div>
     <div class="l">· <span class="k">build_messages</span>：系统提示词 + 每日摘要 + 设备上下文 + 日志</div>
     <div class="l">· <span class="k">chat()</span>：OpenAI 兼容 <span class="k">/chat/completions</span> · max_tokens 900 · temp 0.3 · 45 s 超时</div>
     <div class="l">· 四段式建议：可能原因 / 如何验证 / 处理建议 / 还缺什么信息</div>
@@ -163,8 +163,8 @@
 
   <div class="card sm" style="left:644px;top:266px;width:768px;height:220px;--ac:var(--ac-data);">
     <h3>可观测性与接口 <small>/health · /metrics · 16 条路由</small></h3>
-    <div class="l">· <b>/health</b> 同时检查服务与 MySQL 连通性（deploy.sh 以 <span class="k">db:true</span> 判成败）</div>
-    <div class="l">· <b>/metrics</b> 暴露 <b>15 个</b> Prometheus 指标：巡检轮次 / 耗时 / 最后巡检时间 / 设备在线离线数 / 告警成败 / 断连重建 / 落盘积压…</div>
+  <div class="l">· <b>/health</b> 同时检查服务与 MySQL 连通性（deploy.sh 以 <span class="k">db:true</span> 判成败；不返回异常原文，HTTPS 模板仅本机可访问）</div>
+  <div class="l">· <b>/metrics</b> 暴露 <b>15 个</b> Prometheus 指标：巡检轮次 / 耗时 / 最后巡检时间 / 设备在线离线数 / 告警成败 / 断连重建 / 落盘积压…（X-Metrics-Token 请求头，常量时间比较）</div>
     <div class="l">· 接口：<span class="k">/api/devices · POST /add · POST /delete/&lt;id&gt; · POST /api/probe/report · GET|POST /api/ai/config · POST /api/ai/diagnose · GET /api/ai/digests · /scan · /login · /logout · /api/change_password</span></div>
     <div class="l">· 数据库连接：每线程复用 <span class="k">pymysql</span>；取连接前 <span class="k">ping(reconnect=True)</span> → 断线自动重连一次</div>
     <div class="l">· 启动时 <span class="k">ensure_schema()</span> 建表（存在则跳过）；缺 DB_PASSWORD 拒绝启动（安全设计）</div>
@@ -257,9 +257,9 @@
 <div class="layer" style="left:1540px;top:1090px;width:396px;height:300px;--tint:#f7f9fb;--tint-b:#e0e6ec;--layer-ac:var(--ac-be);">
   <div class="lt">测试与 CI</div>
   <div class="card sm" style="left:24px;top:54px;width:348px;height:226px;--ac:var(--ac-be);font-size:12px;line-height:1.68;">
-    <h3>76 单元 + 22 集成 <small>pytest</small></h3>
+    <h3>93 单元 + 22 集成 <small>pytest</small></h3>
     <div class="l">· <b>集成</b> test_api.py（22 条，打真实服务）：鉴权校验 · 设备 CRUD · CSRF 拦截 · 限流触发 · 探针令牌 · XSS 存储</div>
-    <div class="l">· <b>单元</b> test_units.py（76 条，不连库）：六类脱敏 · 探活判定 · 巡检告警 · 自检状态机 · 告警三层兜底 · Key 存储 · 连接复用 · 巡检锁</div>
+    <div class="l">· <b>单元</b> test_units.py（93 条，不连库）：多类脱敏 · 探活判定 · 巡检告警 · 自检状态机 · 告警三层兜底 · Key 存储 · 连接复用 · 巡检锁 · 接口地址校验</div>
     <div class="l">· 分组 marker：<span class="k">smoke</span> / <span class="k">security</span> / <span class="k">negative</span></div>
     <div class="l">· CI（GitHub Actions）：compileall + 单元测试 + 集成测试可收集（不执行）</div>
   </div>

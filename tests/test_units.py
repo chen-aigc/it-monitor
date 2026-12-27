@@ -52,6 +52,39 @@ class TestSanitize:
         out, _ = ai_service.sanitize("password=Abc12345 登录失败")
         assert "Abc12345" not in out
 
+    def test_JSON引号键的口令也打码(self):
+        """2026-12-27：{"password": "s3cret"} 这类 JSON 写法以前完全不匹配。"""
+        out, _ = ai_service.sanitize('{"password": "s3cret", "token": "abcd1234"}')
+        assert "s3cret" not in out and "abcd1234" not in out
+
+    def test_Bearer与裸Key打码(self):
+        out, _ = ai_service.sanitize("Authorization: Bearer sk-abcdef123456")
+        assert "sk-abcdef123456" not in out
+        out2, _ = ai_service.sanitize("日志里的 key 是 sk-a1b2c3d4e5f6")
+        assert "sk-a1b2c3d4e5f6" not in out2
+
+    def test_私网IP最后一段不漏(self):
+        """旧版 10.x 只匹配三段，输出 10.1.X.X.3 把最后一段漏了。"""
+        out, _ = ai_service.sanitize("10.1.2.3 和 127.0.0.1 和 172.16.8.9")
+        assert "10.1.2.3" not in out and "127.0.0.1" not in out and "172.16.8.9" not in out
+        assert "10.1.X.X" in out and "127.0.X.X" in out and "172.16.X.X" in out
+
+    def test_公网IP不留首段(self):
+        """旧版把 172.15.x.x / 192.31.x.x 当成排除首段，完全不打码。"""
+        out, _ = ai_service.sanitize("172.15.1.1 和 192.31.2.3 和 203.0.113.45")
+        for ip in ("172.15.1.1", "192.31.2.3", "203.0.113.45"):
+            assert ip not in out
+        assert "X.X.X.X" in out
+
+    def test_IPv6也打码(self):
+        out, _ = ai_service.sanitize("fe80::1ff:fe23:4567:890a 和 2001:db8::1")
+        assert "fe80::1ff:fe23:4567:890a" not in out and "2001:db8::1" not in out
+        assert "<IPv6>" in out
+
+    def test_时间戳不被当成IPv6(self):
+        out, _ = ai_service.sanitize("12:30:45 开始巡检")
+        assert "12:30:45" in out and "开始巡检" in out
+
     def test_连接串被打码(self):
         text = "mysql://root:Secret123@10.0.0.9:3306/mydb 连不上"
         out, _ = ai_service.sanitize(text)
@@ -130,10 +163,17 @@ class TestCsrfGuard:
                    headers={"Origin": "http://localhost"})
         assert r.status_code != 403
 
-    def test_无_Origin_放行(self):
-        """App / 脚本不带 Origin，按设计放行（否则安卓 App 全废）。"""
+    def test_无_Origin_且无自定义头被拦(self):
+        """2026-12-27 起：既不带来路、也不带 X-Requested-With 的写请求，默认拦住。"""
         c = app_module.app.test_client()
         r = c.post("/login", data={"password": "x"})
+        assert r.status_code == 403
+
+    def test_无_Origin_带自定义头放行(self):
+        """同源 fetch / App 带 X-Requested-With: XMLHttpRequest → 放行（跨站表单设不了这个头）。"""
+        c = app_module.app.test_client()
+        r = c.post("/login", data={"password": "x"},
+                   headers={"X-Requested-With": "XMLHttpRequest"})
         assert r.status_code != 403
 
     def test_GET_不做同源校验(self):
@@ -143,6 +183,31 @@ class TestCsrfGuard:
         assert r.status_code != 403, "GET 不该被 CSRF 拦"
         body = r.get_json()
         assert body["status"] in ("ok", "degraded"), body
+        assert "db_error" not in body, "健康检查不应把数据库异常原文返回给公网"
+
+
+class TestValidateAiBaseUrl:
+    """AI 接口地址校验：只允许 http(s)，拒绝云元数据 / 链路本地地址。"""
+
+    @pytest.mark.parametrize("url", [
+        "https://api.deepseek.com/v1",
+        "http://127.0.0.1:11434/v1",       # 本地 Ollama 放行
+        "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    ])
+    def test_合法地址(self, url):
+        assert app_module._validate_ai_base_url(url)[0] is True
+
+    @pytest.mark.parametrize("url", [
+        "file:///etc/passwd",
+        "ftp://example.com/v1",
+        "http://169.254.169.254/latest/meta-data",
+        "http://metadata.google.internal/",
+        "http://[fe80::1]/v1",
+        "http://0.0.0.0/v1",
+        "",
+    ])
+    def test_危险或非法地址被拒(self, url):
+        assert app_module._validate_ai_base_url(url)[0] is False
 
 
 # --------------------------------------------------------------------------
@@ -734,7 +799,8 @@ class TestMustChangeGuard:
     def test_允许访问改密接口(self):
         import app as m
         c = self._client_with_session(True)
-        r = c.post("/api/change_password", data={"old_password": "x", "new_password": "y"})
+        r = c.post("/api/change_password", data={"old_password": "x", "new_password": "y"},
+                   headers={"X-Requested-With": "XMLHttpRequest"})
         # 会因原密码错误返回 error，但**不是** 403「必须改密」
         assert r.status_code != 403
 
