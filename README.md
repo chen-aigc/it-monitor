@@ -82,7 +82,8 @@
 | SSH 防爆破 | fail2ban + ipset 联动封禁 |
 | 服务仅监听回环 | 应用只监听 `127.0.0.1:5000`，统一走 Nginx 反代 |
 | 登录失败锁定 | 连续失败达阈值临时锁定 |
-| 改密强制下线 | 修改密码后清空会话 |
+| 会话可撤销 | 登录时把服务端随机版本号（`sys_config.session_epoch`）写进签名 Cookie；登出、改密都轮转版本号 → 旧 Cookie 立即失效；无效/伪造 Cookie 调 `/logout` 不会误踢管理员 |
+| 输入长度校验 | `/add` 按表结构校验 `device_type ≤20`、`device_name ≤100`、`ip_address ≤100`，超长返回 400；AI 配置 `base_url ≤255`、`model ≤64`；探针上报超长截断 |
 | AI 接口地址校验 | 只允许 `http(s)`，禁止云元数据 / 链路本地地址（本地 Ollama 放行） |
 | 密钥与备份 | AI Key 只写 `.env`（0600）且去换行；发布 / 数据库备份 `umask 077`；mysqldump 用临时 option 文件，不把密码放命令行 |
 | 操作审计 | 登录后的写操作落 `op_audit`（时间 / 操作 / 方法 / 路径 / 结果 / 耗时 / IP / 摘要），`/api/audit` 与后台面板可查；改密视图清 session 前先记操作人，审计失败不影响业务 |
@@ -208,7 +209,7 @@ backup-db           # 手动备份数据库
 ├── static/                 # 本地前端资源：app.css / app.js / login.* + vendor（Bootstrap 5.3.0、Font Awesome 6.0.0）
 ├── deploy/                 # systemd / nginx 配置参考
 ├── tests/test_api.py       # 24 条接口集成用例（打真实服务）
-├── tests/test_units.py     # 109 条单元用例（不连库，CI 自动跑）
+├── tests/test_units.py     # 119 条单元用例（不连库，CI 自动跑）
 ├── .github/workflows/ci.yml # GitHub Actions：每次提交跑单测
 ├── LICENSE                 # MIT
 ├── THIRD_PARTY_NOTICES.md  # 第三方组件与图标署名（Bootstrap / Font Awesome）
@@ -238,10 +239,10 @@ pytest -m security -v   # 安全
 pytest -m negative -v   # 异常/边界
 ```
 
-共 **24 条集成 + 109 条单元** 用例：
+共 **24 条集成 + 119 条单元** 用例：
 
 - 集成（`test_api.py`）：鉴权校验、设备 CRUD、CSRF 拦截、限流触发、探针令牌、XSS 存储
-- 单元（`test_units.py`）：多类脱敏（IPv4/IPv6/JSON/Key）、探活判定、巡检告警、自检状态机、告警三层兜底、Key 存储、连接复用、巡检锁、AI 接口地址校验、操作审计、前端 CSP 加固
+- 单元（`test_units.py`）：多类脱敏（IPv4/IPv6/JSON/Key）、探活判定、巡检告警、自检状态机、告警三层兜底、Key 存储、连接复用、巡检锁、AI 接口地址校验、操作审计、前端 CSP 加固、会话版本撤销、输入长度校验
 - CI：GitHub Actions 每次提交跑单元测试（不依赖数据库）
 
 ---

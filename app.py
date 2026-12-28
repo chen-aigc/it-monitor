@@ -879,7 +879,11 @@ def ensure_schema():
 def login_required(view):
     @wraps(view)
     def wrapper(*args, **kwargs):
-        if not session.get("logged_in"):
+        # 2026-12-29：除了 logged_in，还要校验服务端「会话版本号」。
+        # Flask 默认 session 是签名 Cookie（客户端状态），只清浏览器 Cookie 时，
+        # 已泄露 / 被复制的旧 Cookie 仍能通过。登出、改密会轮转 session_epoch，
+        # 旧 Cookie 里的 epoch 对不上 → 立即失效（实测过旧 Cookie 重放问题）。
+        if not session.get("logged_in") or not _session_epoch_valid():
             return jsonify({"status": "error", "msg": "未登录或登录已过期"}), 401
         return view(*args, **kwargs)
 
@@ -920,6 +924,68 @@ def _cfg_raw(key):
             return row[0] if row else None
     finally:
         conn.close()
+
+
+_SESSION_EPOCH_KEY = "session_epoch"
+
+
+def _new_session_epoch():
+    """随机会话版本号（写入 sys_config，所有人共用同一版本）。"""
+    return secrets.token_hex(16)
+
+
+def _get_session_epoch(create=True):
+    """读取当前会话版本号；没有时按需创建（create=False 只读，不存在返回 None）。"""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT config_value FROM sys_config WHERE config_key=%s", (_SESSION_EPOCH_KEY,))
+            row = cur.fetchone()
+            if row and row[0]:
+                return row[0]
+            if not create:
+                return None
+            value = _new_session_epoch()
+            cur.execute(
+                "INSERT INTO sys_config (config_key, config_value) VALUES (%s, %s) "
+                "ON DUPLICATE KEY UPDATE config_value=VALUES(config_value)",
+                (_SESSION_EPOCH_KEY, value),
+            )
+            conn.commit()
+            return value
+    finally:
+        conn.close()
+
+
+def _rotate_session_epoch():
+    """轮转会话语义：所有旧 Cookie 立刻失效（登出时调用）。"""
+    value = _new_session_epoch()
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO sys_config (config_key, config_value) VALUES (%s, %s) "
+                "ON DUPLICATE KEY UPDATE config_value=VALUES(config_value)",
+                (_SESSION_EPOCH_KEY, value),
+            )
+        conn.commit()
+        return value
+    finally:
+        conn.close()
+
+
+def _session_epoch_valid():
+    """当前 Cookie 里的 epoch 是否仍等于服务端值。"""
+    epoch = session.get("epoch") or ""
+    if not epoch:
+        return False
+    try:
+        current = _get_session_epoch(create=False)
+    except Exception as exc:  # noqa: BLE001
+        # 数据库暂时不可用：按未登录处理（不放过旧 Cookie，也不抛 500 给前端）
+        log.warning("会话版本校验失败（按未登录处理）：%s", exc)
+        return False
+    return bool(current) and hmac.compare_digest(str(epoch), str(current))
 
 
 def get_admin_password_hash():
@@ -1472,12 +1538,17 @@ def ai_config():
         _cfg_set("ai_enabled", "1" if data.get("enabled") else "0")
     if data.get("base_url"):
         base_url = str(data["base_url"]).strip()
+        if len(base_url) > 255:
+            return jsonify({"status": "error", "msg": "接口地址最长 255 个字符"}), 400
         ok_url, why = _validate_ai_base_url(base_url)
         if not ok_url:
             return jsonify({"status": "error", "msg": why}), 400
         _cfg_set("ai_base_url", base_url)
     if data.get("model"):
-        _cfg_set("ai_model", str(data["model"]).strip())
+        model = str(data["model"]).strip()
+        if not model or len(model) > 64:
+            return jsonify({"status": "error", "msg": "模型名称最长 64 个字符"}), 400
+        _cfg_set("ai_model", model)
     if data.get("api_key"):
         # 只写 .env，不再写数据库（安全整改 D2）
         save_ai_api_key(str(data["api_key"]))
@@ -1637,8 +1708,14 @@ def login():
 
     if ok:
         failed_attempts.pop(client_ip, None)
+        try:
+            epoch = _get_session_epoch()
+        except Exception as exc:  # noqa: BLE001
+            log.error("读取会话版本失败：%s", exc)
+            return jsonify({"status": "error", "msg": "服务端数据库异常，请查看日志"})
         session.clear()
         session["logged_in"] = True
+        session["epoch"] = epoch
         session.permanent = False
         # 首次登录（或用默认密码初始化）必须改密后才能用其它接口
         try:
@@ -1656,7 +1733,15 @@ def login():
 
 @app.route("/logout", methods=["POST"])
 def logout():
+    # 先判断当前会话是否有效：无效/伪造的 Cookie 调用 /logout 不应能轮转 epoch 把管理员踢下线
+    was_valid = bool(session.get("logged_in")) and _session_epoch_valid()
     session.pop("logged_in", None)
+    session.pop("epoch", None)
+    if was_valid:
+        try:
+            _rotate_session_epoch()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("登出时轮转会话版本失败（浏览器 Cookie 仍已清除）：%s", exc)
     return jsonify({"status": "success"})
 
 
@@ -1670,6 +1755,7 @@ def change_password():
     if len(new_pwd) < 8:
         return jsonify({"status": "error", "msg": "新密码至少 8 位"})
 
+    new_epoch = _new_session_epoch()   # 改密同时轮转会话版本：所有旧 Cookie（含被盗的）立即失效
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
@@ -1680,6 +1766,11 @@ def change_password():
             cur.execute(
                 "INSERT INTO sys_config (config_key, config_value) VALUES ('must_change', '0') "
                 "ON DUPLICATE KEY UPDATE config_value='0'"
+            )
+            cur.execute(
+                "INSERT INTO sys_config (config_key, config_value) VALUES (%s, %s) "
+                "ON DUPLICATE KEY UPDATE config_value=VALUES(config_value)",
+                (_SESSION_EPOCH_KEY, new_epoch),
             )
         conn.commit()
     finally:
@@ -1753,6 +1844,14 @@ def add_device():
 
     if not dev_name or not ip:
         return jsonify({"status": "error", "msg": "设备名称和 IP 不能为空"}), 400
+    # 2026-12-29：按表结构长度（device_type VARCHAR(20) / device_name、ip_address VARCHAR(100)）校验。
+    # 之前超长直接打到 MySQL 严格模式报错 → 500「服务器内部错误」；现在返回 400 并说明原因。
+    if len(dev_type) > 20:
+        return jsonify({"status": "error", "msg": "设备类型最长 20 个字符"}), 400
+    if len(dev_name) > 100:
+        return jsonify({"status": "error", "msg": "设备名称最长 100 个字符"}), 400
+    if len(ip) > 100:
+        return jsonify({"status": "error", "msg": "IP / 域名最长 100 个字符"}), 400
     try:
         port = max(0, min(65535, int(raw_port)))
     except ValueError:

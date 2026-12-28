@@ -1175,9 +1175,11 @@ class TestAuditRecording:
         import app as m
         captured = []
         monkeypatch.setattr(m, "get_db_connection", lambda: self._fake_db(captured))
+        monkeypatch.setattr(m, "_get_session_epoch", lambda create=False: "test-epoch")
         c = m.app.test_client()
         with c.session_transaction() as sess:
             sess["logged_in"] = True
+            sess["epoch"] = "test-epoch"
             sess["must_change"] = False
         r = c.post("/add", data={"device_type": "终端", "device_name": "审计测试机",
                                  "ip_address": "10.9.9.9", "port": "0"},
@@ -1239,3 +1241,176 @@ class TestFrontendHardening:
         r = c.get("/login.html")
         assert r.status_code == 200
         assert "camera=()" in r.headers.get("Permissions-Policy", "")
+
+
+# --------------------------------------------------------------------------
+# 会话可撤销（2026-12-29）：session_epoch 轮转
+# --------------------------------------------------------------------------
+class TestSessionEpoch:
+    def _client(self, epoch="old-epoch", logged_in=True):
+        import app as m
+        c = m.app.test_client()
+        with c.session_transaction() as sess:
+            if logged_in:
+                sess["logged_in"] = True
+            if epoch is not None:
+                sess["epoch"] = epoch
+            sess["must_change"] = False
+        return c
+
+    def test_旧epoch的cookie被拒(self, monkeypatch):
+        import app as m
+        monkeypatch.setattr(m, "_get_session_epoch", lambda create=False: "new-epoch")
+        r = self._client(epoch="old-epoch").get("/api/devices")
+        assert r.status_code == 401
+
+    def test_没有epoch的旧cookie被拒(self, monkeypatch):
+        import app as m
+        monkeypatch.setattr(m, "_get_session_epoch", lambda create=False: "new-epoch")
+        r = self._client(epoch=None).get("/api/devices")
+        assert r.status_code == 401
+
+    def test_epoch一致时有效(self, monkeypatch):
+        import app as m
+        monkeypatch.setattr(m, "_get_session_epoch", lambda create=False: "same-epoch")
+        c = self._client(epoch="same-epoch")
+        with c.session_transaction() as sess:
+            sess["epoch"] = "same-epoch"
+        with c.session_transaction() as sess:
+            assert sess.get("logged_in") is True
+        # 通过 /logout 的“是否为有效会话”间接验证：有效会话会触发 epoch 轮转
+        rotated = []
+        monkeypatch.setattr(m, "_rotate_session_epoch", lambda: rotated.append(1) or "next")
+        r = c.post("/logout", headers={"X-Requested-With": "XMLHttpRequest"})
+        assert r.status_code == 200
+        assert rotated, "有效会话登出应轮转 session_epoch"
+
+    def test_无效会话登出不轮转epoch(self, monkeypatch):
+        import app as m
+        monkeypatch.setattr(m, "_get_session_epoch", lambda create=False: "current-epoch")
+        rotated = []
+        monkeypatch.setattr(m, "_rotate_session_epoch", lambda: rotated.append(1) or "next")
+        r = self._client(epoch="old-epoch").post("/logout", headers={"X-Requested-With": "XMLHttpRequest"})
+        assert r.status_code == 200
+        assert not rotated, "无效/伪造 Cookie 调用登出不应能踢管理员下线"
+
+    def test_改密轮转epoch并清空会话(self, monkeypatch):
+        import app as m
+        captured = []
+
+        class _Cur:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def execute(self, sql, params=None):
+                captured.append((sql, params))
+
+        class _Conn:
+            def cursor(self, *a, **k):
+                return _Cur()
+
+            def commit(self):
+                pass
+
+            def close(self):
+                pass
+
+        monkeypatch.setattr(m, "get_db_connection", lambda: _Conn())
+        monkeypatch.setattr(m, "get_admin_password_hash", lambda: "hash")
+        monkeypatch.setattr(m, "check_password_hash", lambda h, p: True)
+        monkeypatch.setattr(m, "_get_session_epoch", lambda create=False: "old-epoch")
+        c = self._client(epoch="old-epoch")
+        r = c.post("/api/change_password", data={"old_password": "x", "new_password": "NewPass1234"},
+                   headers={"X-Requested-With": "XMLHttpRequest"})
+        assert r.status_code == 200
+        joined = " ".join(str(x) for x in captured)
+        assert "admin_pwd" in joined and "session_epoch" in joined, "改密应在同一事务里轮转 session_epoch"
+        # 改密后当前会话被清空
+        assert c.get("/api/devices").status_code == 401
+
+
+# --------------------------------------------------------------------------
+# /add 长度校验（2026-12-29）：超长不再 500
+# --------------------------------------------------------------------------
+class TestAddValidation:
+    def _setup(self, monkeypatch):
+        import app as m
+        captured = []
+
+        class _Cur:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def execute(self, sql, params=None):
+                captured.append((sql, params))
+
+            def executemany(self, sql, params=None):
+                captured.append((sql, params))
+
+            def fetchone(self):
+                return None
+
+            def fetchall(self):
+                return []
+
+        class _Conn:
+            def cursor(self, *a, **k):
+                return _Cur()
+
+            def commit(self):
+                pass
+
+            def close(self):
+                pass
+
+            def rollback(self):
+                pass
+
+        monkeypatch.setattr(m, "get_db_connection", lambda: _Conn())
+        monkeypatch.setattr(m, "_get_session_epoch", lambda create=False: "e1")
+        c = m.app.test_client()
+        with c.session_transaction() as sess:
+            sess["logged_in"] = True
+            sess["epoch"] = "e1"
+            sess["must_change"] = False
+        return m, c, captured
+
+    @pytest.mark.parametrize("field,value,msg", [
+        ("device_name", "A" * 101, "设备名称最长 100"),
+        ("ip_address", "B" * 101, "IP / 域名最长 100"),
+        ("device_type", "C" * 21, "设备类型最长 20"),
+    ])
+    def test_超长字段返回400且不写库(self, monkeypatch, field, value, msg):
+        m, c, captured = self._setup(monkeypatch)
+        data = {"device_type": "终端", "device_name": "测试机", "ip_address": "10.0.0.1", "port": "0"}
+        data[field] = value
+        r = c.post("/add", data=data, headers={"X-Requested-With": "XMLHttpRequest"})
+        assert r.status_code == 400
+        assert msg in (r.get_json() or {}).get("msg", "")
+        assert not any("INSERT INTO it_devices" in s for s, _ in captured), "校验失败不应再写数据库"
+
+    def test_边界长度允许写入(self, monkeypatch):
+        m, c, captured = self._setup(monkeypatch)
+        r = c.post("/add", data={"device_type": "D" * 20, "device_name": "N" * 100,
+                                 "ip_address": "1" * 100, "port": "0"},
+                   headers={"X-Requested-With": "XMLHttpRequest"})
+        assert r.status_code == 200
+        assert any("INSERT INTO it_devices" in s for s, _ in captured)
+
+    def test_探针上报超长被截断(self, monkeypatch):
+        m, c, captured = self._setup(monkeypatch)
+        monkeypatch.setattr(m, "PROBE_TOKEN", "tok123")
+        r = c.post("/api/probe/report",
+                   json={"reporter": "R" * 200, "results": [{"target": "T" * 300, "kind": "K" * 80, "ok": True}]},
+                   headers={"X-Probe-Token": "tok123"})
+        assert r.status_code == 200
+        rows = [p for s, p in captured if "INSERT INTO probe_reports" in s]
+        assert rows, "应写入 probe_reports"
+        reporter, target, kind = rows[0][0][0], rows[0][0][1], rows[0][0][2]
+        assert len(reporter) <= 64 and len(target) <= 100 and len(kind) <= 32
