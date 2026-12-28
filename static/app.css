@@ -1,0 +1,42 @@
+        body { background-color: #f4f7f9; font-family: sans-serif; }
+        .app-header { background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: white; padding: 16px 20px; position: sticky; top: 0; z-index: 100; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 12px rgba(30, 60, 114, 0.2); }
+        .app-header h5 { margin: 0; font-weight: 600; font-size: 18px; }
+        .card { border: none; border-radius: 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04); margin-bottom: 20px; overflow: hidden; }
+        .card-header { background-color: #fff; border-bottom: 1px solid #f0f0f0; padding: 16px 20px; font-weight: 600; color: #1e3c72; }
+
+        .rca-alert { display: none; background: #fff3f3; color: #dc3545; border: 1px solid #ffcccc; border-radius: 12px; padding: 15px 20px; margin-bottom: 20px; font-weight: 600; box-shadow: 0 4px 10px rgba(220,53,69,0.1); }
+        .rca-alert.success { background: #e8f5e9; color: #28a745; border-color: #c8e6c9; }
+        .rca-alert.warning { background: #fff8e1; color: #ffb300; border-color: #ffecb3; }
+
+        .form-control, .form-select { background-color: #f8f9fa; border: 1px solid #e9ecef; padding: 12px 15px; border-radius: 10px; font-size: 14px; }
+        .btn-primary { background: linear-gradient(135deg, #007bff, #0056b3); border: none; border-radius: 10px; padding: 12px; font-weight: 600; }
+        .btn-warning { background: linear-gradient(135deg, #ffb300, #f57c00); border: none; color: white; border-radius: 10px; padding: 8px 16px; font-weight: 600; }
+
+        .table { margin-bottom: 0; font-size: 14px; }
+        .table th { border-bottom: 1px solid #eee; color: #888; padding: 12px 15px; white-space: nowrap; }
+        .table td { vertical-align: middle; padding: 14px 15px; border-bottom: 1px dashed #eee; }
+
+        .status-dot { height: 10px; width: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+        .status-online { background-color: #28a745; box-shadow: 0 0 6px #28a745; }
+        .status-offline { background-color: #dc3545; box-shadow: 0 0 6px #dc3545; }
+
+        .device-name { font-weight: 600; color: #333; margin-bottom: 2px; }
+        .device-ip { font-size: 12px; color: #999; }
+
+        #toast { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0, 0, 0, 0.75); color: white; padding: 12px 24px; border-radius: 30px; font-size: 14px; z-index: 9999; opacity: 0; transition: opacity 0.3s; pointer-events: none; display: flex; align-items: center; }
+        #toast.show { opacity: 1; }
+
+        @media (max-width: 576px) { .hide-mobile { display: none; } }
+
+/* ===== 2026-12-28 CSP 加固：原先写在标签 style 属性里的样式移到这里 ===== */
+.header-link { font-size: 14px; }
+.w-260 { max-width: 260px; }
+.w-190 { max-width: 190px; }
+.w-140 { max-width: 140px; }
+.w-240 { max-width: 240px; }
+.is-hidden { display: none; }
+.ai-text { white-space: pre-wrap; word-break: break-word; background: #f8f9fa; border: 1px solid #eee; border-radius: 10px; padding: 14px; max-height: 420px; overflow: auto; margin: 0; font-size: 13px; line-height: 1.7; }
+.modal-card { border-radius: 16px; border: none; }
+.modal-header-brand { background: linear-gradient(135deg, #1e3c72, #2a5298); color: white; border-radius: 16px 16px 0 0; border: none; }
+.app-footer { text-align: center; padding: 12px 0 18px; font-size: 11px; color: #8a97a6; }
+.footer-link { color: #8a97a6; text-decoration: underline; }

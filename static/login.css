@@ -1,0 +1,14 @@
+        body { background: linear-gradient(135deg, #0f2027, #203a43, #2c5364); min-height: 100vh; padding-bottom: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: sans-serif; margin: 0; overflow: hidden; }
+        .login-card { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 24px; padding: 40px 30px; box-shadow: 0 25px 45px rgba(0,0,0,0.5); width: 90%; max-width: 380px; text-align: center; }
+        .logo-box { width: 80px; height: 80px; margin: 0 auto 20px; background: linear-gradient(135deg, rgba(0,198,255,0.2), rgba(0,114,255,0.2)); border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(0,198,255,0.4); }
+        .logo-box i { font-size: 36px; color: #00c6ff; }
+        h4 { color: #fff; font-weight: 600; margin-bottom: 30px; letter-spacing: 2px; }
+        .input-group-custom { position: relative; margin-bottom: 25px; }
+        .input-group-custom i { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: rgba(255,255,255,0.5); font-size: 16px; }
+        .form-control { background: rgba(0, 0, 0, 0.2); border: 1px solid rgba(255, 255, 255, 0.1); color: #fff; padding: 14px 16px 14px 45px; font-size: 16px; border-radius: 12px; }
+        .form-control:focus { background: rgba(0, 0, 0, 0.4); border-color: #00c6ff; color: #fff; outline: none; }
+        .btn-login { background: linear-gradient(135deg, #00c6ff, #0072ff); border: none; color: white; padding: 14px; font-size: 16px; border-radius: 12px; font-weight: 600; width: 100%; }
+
+/* ===== 2026-12-28 CSP 加固：原先写在标签 style 属性里的样式移到这里 ===== */
+.login-footer { position: fixed; left: 0; right: 0; bottom: 6px; padding: 0 12px; text-align: center; font-size: 10px; line-height: 1.6; color: #8a97a6; }
+.footer-link { color: #8a97a6; text-decoration: underline; }

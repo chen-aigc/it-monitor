@@ -4,20 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>IT资产监控台 - 登录</title>
-<link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
-<link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/font-awesome/6.0.0/css/all.min.css" integrity="sha384-3B6NwesSXE7YJlcLI9RpRqGf2p/EgVH8BgoKTaUrmKNDkHPStTQ3EyoYjCGXaOTS" crossorigin="anonymous">
-    <style>
-        body { background: linear-gradient(135deg, #0f2027, #203a43, #2c5364); min-height: 100vh; padding-bottom: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: sans-serif; margin: 0; overflow: hidden; }
-        .login-card { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 24px; padding: 40px 30px; box-shadow: 0 25px 45px rgba(0,0,0,0.5); width: 90%; max-width: 380px; text-align: center; }
-        .logo-box { width: 80px; height: 80px; margin: 0 auto 20px; background: linear-gradient(135deg, rgba(0,198,255,0.2), rgba(0,114,255,0.2)); border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(0,198,255,0.4); }
-        .logo-box i { font-size: 36px; color: #00c6ff; }
-        h4 { color: #fff; font-weight: 600; margin-bottom: 30px; letter-spacing: 2px; }
-        .input-group-custom { position: relative; margin-bottom: 25px; }
-        .input-group-custom i { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: rgba(255,255,255,0.5); font-size: 16px; }
-        .form-control { background: rgba(0, 0, 0, 0.2); border: 1px solid rgba(255, 255, 255, 0.1); color: #fff; padding: 14px 16px 14px 45px; font-size: 16px; border-radius: 12px; }
-        .form-control:focus { background: rgba(0, 0, 0, 0.4); border-color: #00c6ff; color: #fff; outline: none; }
-        .btn-login { background: linear-gradient(135deg, #00c6ff, #0072ff); border: none; color: white; padding: 14px; font-size: 16px; border-radius: 12px; font-weight: 600; width: 100%; }
-    </style>
+<link href="/static/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="/static/vendor/fontawesome/css/all.min.css">
+<link rel="stylesheet" href="/static/login.css">
 </head>
 <body>
 <div class="login-card">
@@ -31,63 +20,14 @@
         <button type="submit" id="submitBtn" class="btn-login">安全登录</button>
     </form>
 </div>
-<script>
-    // =========================================================================
-    // 同源相对路径：由 Nginx 反代 /login 到后端，不再直连 :5000
-    const API_BASE = '';
-    // =========================================================================
-
-    if (localStorage.getItem('isLogin') === 'true') {
-        window.location.href = window.plus ? 'index.html' : '/';
-    }
-
-    document.getElementById('loginForm').addEventListener('submit', function(e) {
-        e.preventDefault();
-        const pwd = document.getElementById('password').value;
-        const btn = document.getElementById('submitBtn');
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-circle-notch fa-spin me-2"></i> 验证中...';
-
-        const data = new URLSearchParams();
-        data.append('password', pwd);
-
-        fetch(API_BASE + '/login', {
-            method: 'POST',
-            body: data,
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
-            credentials: 'include'
-        })
-        .then(res => res.json())
-        .then(resData => {
-            if (resData.status === 'success') {
-                localStorage.setItem('isLogin', 'true');
-                // 首次登录（初始密码还没改过）：带上标记，让首页强制弹改密框
-                if (resData.must_change) {
-                    localStorage.setItem('mustChange', '1');
-                } else {
-                    localStorage.removeItem('mustChange');
-                }
-                window.location.href = window.plus ? 'index.html' : '/';
-            } else {
-                alert(resData.msg || '密码错误！');
-                btn.disabled = false;
-                btn.innerHTML = '安全登录';
-            }
-        }).catch(() => {
-            alert("网络异常！请检查手机网络或服务器状态");
-            btn.disabled = false;
-            btn.innerHTML = '安全登录';
-        });
-    });
-</script>
+<script src="/static/login.js"></script>
 <!-- 页脚必须 position:fixed：body 是 flex 容器，
      普通 div 会变成第二个 flex 项，把登录卡挤成一半宽（2026-12-07 手机上踩到） -->
-<div style="position:fixed;left:0;right:0;bottom:6px;padding:0 12px;text-align:center;
-            font-size:10px;line-height:1.6;color:#8a97a6">
+<div class="login-footer">
   图标 by <a href="https://fontawesome.com" target="_blank" rel="noopener"
-  style="color:#8a97a6;text-decoration:underline">Font Awesome Free</a> (CC BY 4.0)
+  class="footer-link">Font Awesome Free</a> (CC BY 4.0)
   · UI 框架 <a href="https://getbootstrap.com" target="_blank" rel="noopener"
-  style="color:#8a97a6;text-decoration:underline">Bootstrap</a> (MIT)
+  class="footer-link">Bootstrap</a> (MIT)
 </div>
 </body>
 </html>

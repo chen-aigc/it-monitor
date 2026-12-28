@@ -716,6 +716,20 @@ def audit_after(response):
     return response
 
 
+@app.after_request
+def security_headers(response):
+    """兜底安全响应头。
+
+    线上完整安全头（HSTS / CSP 等）由 Nginx 统一添加，CSP 以 Nginx 配置为准；
+    这里补 Permissions-Policy，这样直接起 Flask 时也带这一项。
+    """
+    response.headers.setdefault(
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    )
+    return response
+
+
 # --------------------------------------------------------------------------
 # 数据库
 # --------------------------------------------------------------------------

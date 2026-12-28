@@ -19,6 +19,7 @@
     app.run_ping_scan          只在「在线→离线」时告警；结果写库
     app.build_daily_digest     AI 未启用时直接返回，不碰库
 """
+import re
 import sys
 from pathlib import Path
 
@@ -1204,3 +1205,35 @@ class TestAuditRecording:
         import app as m
         c = m.app.test_client()
         assert c.get("/api/audit").status_code == 401
+
+
+# --------------------------------------------------------------------------
+# 前端 CSP 加固（2026-12-28）：去掉内联脚本/样式与 CDN 外链
+# --------------------------------------------------------------------------
+class TestFrontendHardening:
+    def test_模板无内联脚本样式和事件属性(self):
+        for name in ("index.html", "login.html"):
+            t = (ROOT / "templates" / name).read_text(encoding="utf-8")
+            assert "<style" not in t, name
+            assert not re.search(r"<script(?![^>]*\bsrc=)", t), name
+            assert "onclick=" not in t, name
+            assert "javascript:" not in t, name
+            assert "cdn.bootcdn.net" not in t, name
+            assert ('/static/app.js' in t) or ('/static/login.js' in t), name
+
+    def test_本地静态资源存在(self):
+        for rel in (
+            "static/app.css", "static/app.js", "static/login.css", "static/login.js",
+            "static/vendor/bootstrap/bootstrap.min.css",
+            "static/vendor/bootstrap/bootstrap.bundle.min.js",
+            "static/vendor/fontawesome/css/all.min.css",
+            "static/vendor/fontawesome/webfonts/fa-solid-900.woff2",
+        ):
+            assert (ROOT / rel).is_file(), rel
+
+    def test_PermissionsPolicy响应头(self):
+        import app as m
+        c = m.app.test_client()
+        r = c.get("/login.html")
+        assert r.status_code == 200
+        assert "camera=()" in r.headers.get("Permissions-Policy", "")

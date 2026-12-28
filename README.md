@@ -76,8 +76,8 @@
 | 会话密钥随机化 | 启动时生成随机 `secret_key` 写入 0600 文件，杜绝默认密钥伪造登录 |
 | CSRF 同源校验 | 写操作要么 `Origin`/`Referer` 与 `Host` 同源，要么带 `X-Requested-With: XMLHttpRequest`；缺头默认 403（网页 / App 的 fetch 统一带头；探针接口用令牌鉴权豁免） |
 | 初始密码 | 随机生成写 0600 `.admin_password`（已加入 `.gitignore`），首次登录强制改密，改密成功后删除该文件 |
-| XSS 防护 | 前端全部用 `textContent` 渲染；CDN 资源加 SRI；Nginx 模板加 CSP |
-| 安全响应头 / HTTPS | 301 强制 HTTPS、HSTS、nosniff、X-Frame-Options、Referrer-Policy、CSP；`.env.example` 的 `COOKIE_SECURE` 默认 1 |
+| XSS 防护 | 前端数据全部用 `textContent` 渲染；Bootstrap / Font Awesome 自托管在 `static/vendor/`（SRI 校验一致）；HTML 无内联脚本 / 样式 / `onclick`；CSP 收紧为 `script-src 'self'; style-src 'self'`（无 `'unsafe-inline'`、无 CDN 外链） |
+| 安全响应头 / HTTPS | 301 强制 HTTPS、HSTS、nosniff、X-Frame-Options、Referrer-Policy、CSP、Permissions-Policy；`.env.example` 的 `COOKIE_SECURE` 默认 1 |
 | 接口限流 | Nginx `limit_req` + `limit_conn`，单 IP 10r/s、突发 20 |
 | SSH 防爆破 | fail2ban + ipset 联动封禁 |
 | 服务仅监听回环 | 应用只监听 `127.0.0.1:5000`，统一走 Nginx 反代 |
@@ -205,9 +205,10 @@ backup-db           # 手动备份数据库
 ├── deploy.sh               # 一键发布（含自动回滚）
 ├── backup_db.sh            # 数据库备份
 ├── templates/              # 前端页面
+├── static/                 # 本地前端资源：app.css / app.js / login.* + vendor（Bootstrap 5.3.0、Font Awesome 6.0.0）
 ├── deploy/                 # systemd / nginx 配置参考
 ├── tests/test_api.py       # 24 条接口集成用例（打真实服务）
-├── tests/test_units.py     # 106 条单元用例（不连库，CI 自动跑）
+├── tests/test_units.py     # 109 条单元用例（不连库，CI 自动跑）
 ├── .github/workflows/ci.yml # GitHub Actions：每次提交跑单测
 ├── LICENSE                 # MIT
 ├── THIRD_PARTY_NOTICES.md  # 第三方组件与图标署名（Bootstrap / Font Awesome）
@@ -237,10 +238,10 @@ pytest -m security -v   # 安全
 pytest -m negative -v   # 异常/边界
 ```
 
-共 **24 条集成 + 106 条单元** 用例：
+共 **24 条集成 + 109 条单元** 用例：
 
 - 集成（`test_api.py`）：鉴权校验、设备 CRUD、CSRF 拦截、限流触发、探针令牌、XSS 存储
-- 单元（`test_units.py`）：多类脱敏（IPv4/IPv6/JSON/Key）、探活判定、巡检告警、自检状态机、告警三层兜底、Key 存储、连接复用、巡检锁、AI 接口地址校验、操作审计
+- 单元（`test_units.py`）：多类脱敏（IPv4/IPv6/JSON/Key）、探活判定、巡检告警、自检状态机、告警三层兜底、Key 存储、连接复用、巡检锁、AI 接口地址校验、操作审计、前端 CSP 加固
 - CI：GitHub Actions 每次提交跑单元测试（不依赖数据库）
 
 ---
@@ -249,7 +250,7 @@ pytest -m negative -v   # 异常/边界
 
 - 单机部署，无高可用；规模上去需要应用多副本 + 云数据库主从
 - ~~业务站目前是 HTTP~~ → **已上 HTTPS**（`monitor.example.com`，Let's Encrypt 自动续期，强制跳转 + HSTS + 安全响应头 + Cookie Secure）
-- 前端仍引用 bootcdn 的 CDN 资源（已加 SRI + CSP 防篡改，尚未本地化；CDN 被墙时样式会丢）
+- ~~前端仍引用 bootcdn 的 CDN 资源~~ → **已本地化（2026-12-28）**：Bootstrap / Font Awesome 放在 `static/vendor/`，CSP 去掉 `'unsafe-inline'` 与 CDN 外链，补 `Permissions-Policy`，直接 IP 访问跳域名
 - MySQL 5.7 已停止官方支持。评估过升级 8.0：本机 896MB 内存不足以跑双实例或稳妥升级，决定暂不升（触发条件：有外部客户 / 换 2C4G / 迁云数据库），详见 `docs/缺陷清单.md` 的 D4
 - AI 诊断不支持流式输出，单次日志上限 6000 字符
 

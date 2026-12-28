@@ -4,47 +4,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>IT资产监控台</title>
-<link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
-<link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/font-awesome/6.0.0/css/all.min.css" integrity="sha384-3B6NwesSXE7YJlcLI9RpRqGf2p/EgVH8BgoKTaUrmKNDkHPStTQ3EyoYjCGXaOTS" crossorigin="anonymous">
-    <style>
-        body { background-color: #f4f7f9; font-family: sans-serif; }
-        .app-header { background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: white; padding: 16px 20px; position: sticky; top: 0; z-index: 100; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 12px rgba(30, 60, 114, 0.2); }
-        .app-header h5 { margin: 0; font-weight: 600; font-size: 18px; }
-        .card { border: none; border-radius: 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04); margin-bottom: 20px; overflow: hidden; }
-        .card-header { background-color: #fff; border-bottom: 1px solid #f0f0f0; padding: 16px 20px; font-weight: 600; color: #1e3c72; }
-
-        .rca-alert { display: none; background: #fff3f3; color: #dc3545; border: 1px solid #ffcccc; border-radius: 12px; padding: 15px 20px; margin-bottom: 20px; font-weight: 600; box-shadow: 0 4px 10px rgba(220,53,69,0.1); }
-        .rca-alert.success { background: #e8f5e9; color: #28a745; border-color: #c8e6c9; }
-        .rca-alert.warning { background: #fff8e1; color: #ffb300; border-color: #ffecb3; }
-
-        .form-control, .form-select { background-color: #f8f9fa; border: 1px solid #e9ecef; padding: 12px 15px; border-radius: 10px; font-size: 14px; }
-        .btn-primary { background: linear-gradient(135deg, #007bff, #0056b3); border: none; border-radius: 10px; padding: 12px; font-weight: 600; }
-        .btn-warning { background: linear-gradient(135deg, #ffb300, #f57c00); border: none; color: white; border-radius: 10px; padding: 8px 16px; font-weight: 600; }
-
-        .table { margin-bottom: 0; font-size: 14px; }
-        .table th { border-bottom: 1px solid #eee; color: #888; padding: 12px 15px; white-space: nowrap; }
-        .table td { vertical-align: middle; padding: 14px 15px; border-bottom: 1px dashed #eee; }
-
-        .status-dot { height: 10px; width: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
-        .status-online { background-color: #28a745; box-shadow: 0 0 6px #28a745; }
-        .status-offline { background-color: #dc3545; box-shadow: 0 0 6px #dc3545; }
-
-        .device-name { font-weight: 600; color: #333; margin-bottom: 2px; }
-        .device-ip { font-size: 12px; color: #999; }
-
-        #toast { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0, 0, 0, 0.75); color: white; padding: 12px 24px; border-radius: 30px; font-size: 14px; z-index: 9999; opacity: 0; transition: opacity 0.3s; pointer-events: none; display: flex; align-items: center; }
-        #toast.show { opacity: 1; }
-
-        @media (max-width: 576px) { .hide-mobile { display: none; } }
-    </style>
+<link href="/static/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="/static/vendor/fontawesome/css/all.min.css">
+<link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 
 <div class="app-header">
     <h5><i class="fas fa-network-wired me-2"></i> IT资产监控台</h5>
     <div>
-        <a href="javascript:void(0)" onclick="openPwdModal()" class="text-white text-decoration-none me-3" style="font-size: 14px;"><i class="fas fa-key"></i> 改密</a>
-        <a href="javascript:void(0)" onclick="logout()" class="text-white text-decoration-none" style="font-size: 14px;"><i class="fas fa-sign-out-alt"></i> 退出</a>
+        <a href="#" id="pwdLink" class="text-white text-decoration-none me-3 header-link"><i class="fas fa-key"></i> 改密</a>
+        <a href="#" id="logoutLink" class="text-white text-decoration-none header-link"><i class="fas fa-sign-out-alt"></i> 退出</a>
     </div>
 </div>
 
@@ -83,7 +53,7 @@
     <div class="card">
         <div class="card-header d-flex justify-content-between align-items-center">
             <span><i class="fas fa-server text-success me-2"></i>运行状态</span>
-            <button onclick="triggerScan()" id="scanBtn" class="btn btn-warning btn-sm"><i class="fas fa-sync-alt me-1"></i>一键巡检</button>
+            <button id="scanBtn" type="button" class="btn btn-warning btn-sm"><i class="fas fa-sync-alt me-1"></i>一键巡检</button>
         </div>
         <div class="card-body p-0 table-responsive">
             <table class="table table-hover mb-0">
@@ -108,7 +78,7 @@
 <div class="card">
         <div class="card-header d-flex justify-content-between align-items-center">
             <span><i class="fas fa-robot text-primary me-2"></i>AI 日志诊断</span>
-            <button class="btn btn-sm btn-outline-secondary" onclick="openAiConfig()">
+            <button id="aiConfigBtn" type="button" class="btn btn-sm btn-outline-secondary">
                 <i class="fas fa-cog me-1"></i>模型设置
             </button>
         </div>
@@ -116,15 +86,15 @@
             <textarea id="aiLog" class="form-control" rows="5"
                 placeholder="粘贴报错日志。发送前会自动脱敏（内网 IP、库名、口令、邮箱都会被替换）"></textarea>
             <div class="d-flex flex-wrap gap-2 mt-2">
-                <input id="aiDevice" class="form-control" style="max-width:260px"
+                <input id="aiDevice" class="form-control w-260"
                        placeholder="相关设备（可选，如 收银机-A）">
-                <button id="aiBtn" class="btn btn-primary" onclick="runAiDiagnose()">
+                <button id="aiBtn" type="button" class="btn btn-primary">
                     <i class="fas fa-stethoscope me-1"></i>开始诊断
                 </button>
             </div>
-            <div id="aiResult" class="mt-3" style="display:none">
+            <div id="aiResult" class="mt-3 is-hidden">
                 <div class="small text-muted mb-2" id="aiMeta"></div>
-                <pre id="aiText" style="white-space:pre-wrap;word-break:break-word;background:#f8f9fa;border:1px solid #eee;border-radius:10px;padding:14px;max-height:420px;overflow:auto;margin:0;font-size:13px;line-height:1.7"></pre>
+                <pre id="aiText" class="ai-text"></pre>
             </div>
         </div>
     </div>
@@ -137,18 +107,18 @@
             </div>
             <div class="card-body">
                 <div class="d-flex flex-wrap gap-2 mb-3">
-                    <select id="auditAction" class="form-select" style="max-width:190px">
+                    <select id="auditAction" class="form-select w-190">
                         <option value="">全部操作</option>
                     </select>
-                    <select id="auditMethod" class="form-select" style="max-width:140px">
+                    <select id="auditMethod" class="form-select w-140">
                         <option value="">全部方法</option>
                         <option value="POST">POST</option>
                         <option value="PUT">PUT</option>
                         <option value="PATCH">PATCH</option>
                         <option value="DELETE">DELETE</option>
                     </select>
-                    <input id="auditQ" class="form-control" style="max-width:240px" placeholder="搜索：路径 / 摘要 / IP">
-                    <button class="btn btn-outline-primary" onclick="fetchAudit()"><i class="fas fa-rotate me-1"></i>查询</button>
+                    <input id="auditQ" class="form-control w-240" placeholder="搜索：路径 / 摘要 / IP">
+                    <button id="auditQueryBtn" type="button" class="btn btn-outline-primary"><i class="fas fa-rotate me-1"></i>查询</button>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-hover mb-0 align-middle small">
@@ -175,8 +145,8 @@
 
     <div class="modal fade" id="pwdModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content" style="border-radius: 16px; border: none;">
-      <div class="modal-header" style="background: linear-gradient(135deg, #1e3c72, #2a5298); color: white; border-radius: 16px 16px 0 0; border: none;">
+    <div class="modal-content modal-card">
+      <div class="modal-header modal-header-brand">
         <h5 class="modal-title"><i class="fas fa-shield-alt me-2"></i>修改安全密码</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
@@ -186,7 +156,7 @@
       </div>
       <div class="modal-footer border-0 pb-4 pr-4">
         <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
-        <button type="button" class="btn btn-primary" onclick="submitPwdChange()">确认修改</button>
+        <button type="button" id="pwdSubmitBtn" class="btn btn-primary">确认修改</button>
       </div>
     </div>
   </div>
@@ -194,8 +164,8 @@
 
 <div class="modal fade" id="aiModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content" style="border-radius: 16px; border: none;">
-      <div class="modal-header" style="background: linear-gradient(135deg, #1e3c72, #2a5298); color: white; border-radius: 16px 16px 0 0; border: none;">
+    <div class="modal-content modal-card">
+      <div class="modal-header modal-header-brand">
         <h5 class="modal-title"><i class="fas fa-robot me-2"></i>AI 模型设置</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
@@ -222,7 +192,7 @@
       </div>
       <div class="modal-footer border-0 pb-4">
         <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
-        <button type="button" class="btn btn-primary" onclick="saveAiConfig()">保存</button>
+        <button type="button" id="aiSaveBtn" class="btn btn-primary">保存</button>
       </div>
     </div>
   </div>
@@ -230,401 +200,13 @@
 
 <div id="toast"><i class="fas fa-check-circle me-2 text-success"></i><span id="toastMsg"></span></div>
 
-<script src="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.0/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
-<script>
-    // =========================================================================
-    // 走同源相对路径：由 Nginx 把 /login /api/ /add /scan /delete/ 反代到后端。
-    // 这样不需要跨域、不需要把 5000 端口暴露到公网。
-    // 本地直连调试时才临时改成 'http://127.0.0.1:5000'
-    const API_BASE = '';
-    // CSRF 防护：写操作必须带这个自定义头（跨站表单设不了；同源 fetch 可以）
-    const XHR_HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
-    // =========================================================================
-
-    if (localStorage.getItem('isLogin') !== 'true') {
-        window.location.href = window.plus ? 'login.html' : '/login.html';
-    }
-
-    if (window.plus) {
-        let backCount = 0;
-        plus.key.addEventListener('backbutton', function() {
-            backCount++;
-            if (backCount > 1) { plus.runtime.quit(); }
-            else { showToast("再按一次退出应用"); setTimeout(() => { backCount = 0; }, 2000); }
-        });
-    }
-
-    function showToast(msg, isError = false) {
-        const toast = document.getElementById('toast');
-        toast.querySelector('i').className = isError ? 'fas fa-exclamation-circle me-2 text-danger' : 'fas fa-check-circle me-2 text-success';
-        document.getElementById('toastMsg').innerText = msg;
-        toast.classList.add('show');
-        setTimeout(() => toast.classList.remove('show'), 2000);
-    }
-
-    function logout() {
-        if (confirm('确定要退出当前系统吗？')) {
-            fetch(API_BASE + '/logout', { method: 'POST', headers: XHR_HEADERS, credentials: 'include' })
-                .finally(() => {
-                    localStorage.removeItem('isLogin');
-                    window.location.href = window.plus ? 'login.html' : '/login.html';
-                });
-        }
-    }
-
-    function escapeCell(text) {
-        // 只用 textContent 渲染，天然免疫 XSS，这里保留做兜底
-        return text == null ? '' : String(text);
-    }
-
-    function buildRow(d) {
-        const tr = document.createElement('tr');
-
-        // 类型徽章
-        const tdType = document.createElement('td');
-        const badge = document.createElement('span');
-        badge.className = 'badge ' + (d.device_type === '外网' ? 'bg-danger' : (d.device_type === '网关' ? 'bg-warning text-dark' : 'bg-secondary'));
-        badge.textContent = escapeCell(d.device_type || '终端');
-        tdType.appendChild(badge);
-        tr.appendChild(tdType);
-
-        // 设备信息
-        const tdInfo = document.createElement('td');
-        const nameDiv = document.createElement('div');
-        nameDiv.className = 'device-name';
-        nameDiv.textContent = escapeCell(d.device_name);
-        const ipDiv = document.createElement('div');
-        ipDiv.className = 'device-ip';
-        ipDiv.textContent = escapeCell(d.ip_address);
-        tdInfo.appendChild(nameDiv);
-        tdInfo.appendChild(ipDiv);
-        tr.appendChild(tdInfo);
-
-        // 端口
-        const tdPort = document.createElement('td');
-        tdPort.className = 'hide-mobile';
-        tdPort.textContent = (d.port > 0 ? String(d.port) : '-');
-        tr.appendChild(tdPort);
-
-        // 状态
-        const tdStatus = document.createElement('td');
-        const dot = document.createElement('span');
-        dot.className = 'status-dot ' + (d.status === '在线' ? 'status-online' : 'status-offline');
-        tdStatus.appendChild(dot);
-        tdStatus.appendChild(document.createTextNode(d.status === '在线' ? ' 在线' : ' 离线'));
-        tr.appendChild(tdStatus);
-
-        // 内网探针列
-        const tdLan = document.createElement('td');
-        tdLan.className = 'hide-mobile';
-        if (d.lan_ok === null || d.lan_ok === undefined) {
-            tdLan.textContent = '—';
-            tdLan.className += ' text-muted';
-            tdLan.title = '未收到内网探针数据';
-        } else {
-            tdLan.textContent = d.lan_ok ? '✅ 通' : '❌ 不通';
-            tdLan.className += d.lan_ok ? ' text-success' : ' text-danger';
-            tdLan.title = (d.lan_reporter || '内网探针') + ' · ' + (d.lan_seen || '') +
-                          (d.lan_latency ? ' · ' + d.lan_latency + 'ms' : '');
-        }
-        tr.appendChild(tdLan);
-
-        // 操作
-        const tdOp = document.createElement('td');
-        tdOp.className = 'text-center';
-        const btn = document.createElement('button');
-        btn.className = 'btn btn-sm text-danger';
-        btn.innerHTML = '<i class="fas fa-trash-alt"></i>';
-        btn.addEventListener('click', () => delDevice(d.id));
-        tdOp.appendChild(btn);
-        tr.appendChild(tdOp);
-
-        return tr;
-    }
-
-    // 首次登录必须改密：弹窗不可关闭，改完才能继续用
-    function forcePasswordChange() {
-        const modalEl = document.getElementById('pwdModal');
-        if (!modalEl || !window.bootstrap) return;
-        if (modalEl.dataset.forced === '1') return;
-        modalEl.dataset.forced = '1';
-        modalEl.setAttribute('data-bs-backdrop', 'static');
-        modalEl.setAttribute('data-bs-keyboard', 'false');
-        bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: 'static', keyboard: false }).show();
-        showToast('首次登录，请先修改初始密码', true);
-    }
-
-    function fetchDevices() {
-        fetch(API_BASE + '/api/devices', { headers: XHR_HEADERS, credentials: 'include' })
-            .then(res => {
-                if (res.status === 403) {
-                    // 服务端要求改密（session.must_change）
-                    forcePasswordChange();
-                    throw new Error("需要先修改密码");
-                }
-                if (res.status === 401) {
-                    localStorage.removeItem('isLogin');
-                    window.location.href = window.plus ? 'login.html' : '/login.html';
-                    throw new Error("登录过期");
-                }
-                return res.json();
-            })
-            .then(resData => {
-                const rcaAlert = document.getElementById('rcaAlert');
-                const rcaText = document.getElementById('rcaText');
-                if (resData.diagnose) {
-                    rcaAlert.style.display = 'block';
-                    rcaText.textContent = resData.diagnose;
-                    rcaAlert.className = 'rca-alert';
-                    if (resData.diagnose.indexOf('✅') >= 0) { rcaAlert.classList.add('success'); }
-                    else if (resData.diagnose.indexOf('⚠️') >= 0) { rcaAlert.classList.add('warning'); }
-                }
-
-                const tbody = document.getElementById('deviceTableBody');
-                tbody.textContent = '';
-                const devices = resData.devices || [];
-
-                if (devices.length === 0) {
-                    const tr = document.createElement('tr');
-                    const td = document.createElement('td');
-                    td.colSpan = 6;
-                    td.className = 'text-center text-muted py-4';
-                    td.textContent = '暂无设备';
-                    tr.appendChild(td);
-                    tbody.appendChild(tr);
-                    return;
-                }
-
-                devices.forEach(d => tbody.appendChild(buildRow(d)));
-                if (window.plus) { plus.webview.currentWebview().endPullToRefresh(); }
-            })
-            .catch(err => {
-                console.error("Fetch Error:", err);
-                if (err.message !== "登录过期") {
-                    const tbody = document.getElementById('deviceTableBody');
-                    tbody.textContent = '';
-                    const tr = document.createElement('tr');
-                    const td = document.createElement('td');
-                    td.colSpan = 6;
-                    td.className = 'text-center text-danger py-4';
-                    td.textContent = '网络连接失败：请检查服务器状态';
-                    tr.appendChild(td);
-                    tbody.appendChild(tr);
-                }
-            });
-    }
-
-    document.getElementById('addForm').addEventListener('submit', function(e) {
-        e.preventDefault();
-        const data = new URLSearchParams();
-        data.append('device_type', document.getElementById('deviceType').value);
-        data.append('device_name', document.getElementById('deviceName').value);
-        data.append('ip_address', document.getElementById('ipAddress').value);
-        data.append('port', document.getElementById('port').value || 0);
-
-        fetch(API_BASE + '/add', { method: 'POST', headers: XHR_HEADERS, body: data, credentials: 'include' })
-            .then(res => res.json())
-            .then(resData => {
-                if (resData.status !== 'success') { return showToast(resData.msg || "保存失败", true); }
-                document.getElementById('deviceName').value = '';
-                document.getElementById('ipAddress').value = '';
-                document.getElementById('port').value = '0';
-                fetchDevices();
-                showToast("保存成功");
-            }).catch(() => showToast("保存失败", true));
-    });
-
-    function delDevice(id) {
-        if (confirm('确定删除？')) {
-            fetch(API_BASE + '/delete/' + id, { method: 'POST', headers: XHR_HEADERS, credentials: 'include' })
-                .then(() => { fetchDevices(); showToast("已删除"); });
-        }
-    }
-
-    function triggerScan() {
-        const btn = document.getElementById('scanBtn');
-        btn.innerHTML = '巡检中...';
-        btn.disabled = true;
-        fetch(API_BASE + '/scan', { method: 'POST', headers: XHR_HEADERS, credentials: 'include' })
-            .then(() => {
-                fetchDevices();
-                btn.innerHTML = '<i class="fas fa-sync-alt me-1"></i>一键巡检';
-                btn.disabled = false;
-                showToast("巡检完成");
-            }).catch(() => {
-                btn.innerHTML = '<i class="fas fa-sync-alt me-1"></i>一键巡检';
-                btn.disabled = false;
-                showToast("巡检失败", true);
-            });
-    }
-
-    function openPwdModal() { new bootstrap.Modal(document.getElementById('pwdModal')).show(); }
-
-    function submitPwdChange() {
-        const oldPwd = document.getElementById('oldPwd').value;
-        const newPwd = document.getElementById('newPwd').value;
-        if (!oldPwd || !newPwd) return showToast("请填写完整信息", true);
-        const data = new URLSearchParams();
-        data.append('old_password', oldPwd);
-        data.append('new_password', newPwd);
-        fetch(API_BASE + '/api/change_password', { method: 'POST', headers: XHR_HEADERS, body: data, credentials: 'include' })
-            .then(res => res.json()).then(resData => {
-                if (resData.status === 'success') {
-                    localStorage.removeItem('mustChange');
-                    bootstrap.Modal.getInstance(document.getElementById('pwdModal')).hide();
-                    showToast("修改成功，重新登录");
-                    setTimeout(() => { logout(); }, 1500);
-                } else { showToast(resData.msg || "修改失败", true); }
-            });
-    }
-
-    // ---------------- AI 诊断 ----------------
-    function openAiConfig() {
-        fetch(API_BASE + '/api/ai/config', { headers: XHR_HEADERS, credentials: 'include' })
-            .then(r => r.json())
-            .then(d => {
-                document.getElementById('aiEnabled').checked = !!d.enabled;
-                document.getElementById('aiBaseUrl').value = d.base_url || '';
-                document.getElementById('aiModel').value = d.model || '';
-                document.getElementById('aiApiKey').value = '';
-                document.getElementById('aiKeyHint').textContent =
-                    d.has_key ? '已配置（留空表示不修改）' : '尚未配置，填入后即可使用';
-                new bootstrap.Modal(document.getElementById('aiModal')).show();
-            })
-            .catch(() => showToast('读取 AI 配置失败', true));
-    }
-
-    function saveAiConfig() {
-        const payload = {
-            enabled: document.getElementById('aiEnabled').checked,
-            base_url: document.getElementById('aiBaseUrl').value.trim(),
-            model: document.getElementById('aiModel').value.trim()
-        };
-        const key = document.getElementById('aiApiKey').value.trim();
-        if (key) payload.api_key = key;
-
-        fetch(API_BASE + '/api/ai/config', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-            credentials: 'include',
-            body: JSON.stringify(payload)
-        })
-            .then(r => r.json())
-            .then(d => {
-                if (d.status !== 'success') return showToast(d.msg || '保存失败', true);
-                bootstrap.Modal.getInstance(document.getElementById('aiModal')).hide();
-                showToast('配置已保存，立即生效');
-            })
-            .catch(() => showToast('保存失败', true));
-    }
-
-    function runAiDiagnose() {
-        const log = document.getElementById('aiLog').value.trim();
-        if (!log) return showToast('请先粘贴日志', true);
-
-        const btn = document.getElementById('aiBtn');
-        const old = btn.innerHTML;
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-circle-notch fa-spin me-1"></i>分析中...';
-
-        fetch(API_BASE + '/api/ai/diagnose', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-            credentials: 'include',
-            body: JSON.stringify({
-                log: log,
-                device: document.getElementById('aiDevice').value.trim()
-            })
-        })
-            .then(r => r.json())
-            .then(d => {
-                btn.disabled = false;
-                btn.innerHTML = old;
-                if (d.status !== 'success') return showToast(d.msg || '诊断失败', true);
-
-                document.getElementById('aiResult').style.display = 'block';
-                document.getElementById('aiMeta').textContent =
-                    '模型：' + (d.model || '-') +
-                    (d.masked ? ' ｜ 已脱敏后发送' : '') +
-                    (d.prompt_tokens ? ' ｜ tokens: ' + d.prompt_tokens + ' / ' + d.completion_tokens : '');
-                // 只写 textContent，不解析 HTML，也不执行任何内容
-                document.getElementById('aiText').textContent = d.advice;
-                showToast('诊断完成');
-            })
-            .catch(() => {
-                btn.disabled = false;
-                btn.innerHTML = old;
-                showToast('诊断失败，请检查网络或模型配置', true);
-            });
-    }
-
-    // ---------------- 操作审计（D17） ----------------
-    function auditCell(text, cls) {
-        const td = document.createElement('td');
-        if (cls) td.className = cls;
-        td.textContent = text == null ? '' : String(text);   // 只用 textContent，不解析 HTML
-        return td;
-    }
-
-    function fetchAudit() {
-        const params = new URLSearchParams();
-        const action = document.getElementById('auditAction').value;
-        const method = document.getElementById('auditMethod').value;
-        const q = document.getElementById('auditQ').value.trim();
-        if (action) params.set('action', action);
-        if (method) params.set('method', method);
-        if (q) params.set('q', q);
-        params.set('limit', '100');
-        fetch(API_BASE + '/api/audit?' + params.toString(), { headers: XHR_HEADERS, credentials: 'include' })
-            .then(r => r.json())
-            .then(d => {
-                if (d.status !== 'ok') return;
-                const sel = document.getElementById('auditAction');
-                if (sel.options.length <= 1 && d.actions) {
-                    const cur = sel.value;
-                    d.actions.forEach(a => {
-                        const o = document.createElement('option');
-                        o.value = a; o.textContent = a; sel.appendChild(o);
-                    });
-                    sel.value = cur;
-                }
-                document.getElementById('auditTotal').textContent = '共 ' + d.total + ' 条';
-                const tb = document.getElementById('auditTableBody');
-                tb.textContent = '';
-                if (!d.items || !d.items.length) {
-                    const tr = document.createElement('tr');
-                    const td = document.createElement('td');
-                    td.colSpan = 8; td.className = 'text-center text-muted py-3'; td.textContent = '暂无记录';
-                    tr.appendChild(td); tb.appendChild(tr); return;
-                }
-                d.items.forEach(it => {
-                    const tr = document.createElement('tr');
-                    tr.appendChild(auditCell(it.created_at));
-                    tr.appendChild(auditCell(it.action));
-                    tr.appendChild(auditCell(it.method, 'hide-mobile'));
-                    tr.appendChild(auditCell(it.path, 'hide-mobile'));
-                    tr.appendChild(it.ok ? auditCell('成功', 'text-success') : auditCell('失败', 'text-danger'));
-                    tr.appendChild(auditCell(it.duration_ms == null ? '-' : it.duration_ms + ' ms', 'hide-mobile'));
-                    tr.appendChild(auditCell(it.ip || '-', 'hide-mobile'));
-                    tr.appendChild(auditCell(it.detail || '-'));
-                    tb.appendChild(tr);
-                });
-            })
-            .catch(() => {});
-    }
-
-    if (localStorage.getItem('mustChange') === '1') {
-        forcePasswordChange();
-    }
-    fetchDevices();
-    fetchAudit();
-    setInterval(fetchDevices, 10000);
-</script>
-<div style="text-align:center;padding:12px 0 18px;font-size:11px;color:#8a97a6">
+<script src="/static/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+<script src="/static/app.js"></script>
+<div class="app-footer">
   图标 by <a href="https://fontawesome.com" target="_blank" rel="noopener"
-  style="color:#8a97a6;text-decoration:underline">Font Awesome Free</a> (CC BY 4.0)
+  class="footer-link">Font Awesome Free</a> (CC BY 4.0)
   · UI 框架 <a href="https://getbootstrap.com" target="_blank" rel="noopener"
-  style="color:#8a97a6;text-decoration:underline">Bootstrap</a> (MIT)
+  class="footer-link">Bootstrap</a> (MIT)
 </div>
 </body>
 </html>

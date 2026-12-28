@@ -55,8 +55,10 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    # 内容安全策略：脚本/样式只来自本站与 bootcdn（CDN 已加 SRI）；内联脚本是页面现有写法
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://cdn.bootcdn.net 'unsafe-inline'; style-src 'self' https://cdn.bootcdn.net 'unsafe-inline'; img-src 'self' data:; font-src 'self' https://cdn.bootcdn.net data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;
+    # 内容安全策略（2026-12-28 收紧）：脚本/样式只来自本站，不再有 'unsafe-inline'、
+    # 也不再依赖 bootcdn —— Bootstrap / Font Awesome 已下载到 /static/vendor 本地托管。
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'" always;
 
     # ---- 请求体上限（大请求在 nginx 就挡掉，不浪费后端线程）----
     client_max_body_size 2m;

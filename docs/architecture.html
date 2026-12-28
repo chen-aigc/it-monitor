@@ -99,7 +99,7 @@
   <div class="knt">关键数字</div>
 <div class="l">应用 3 文件 · 约 <b>1,960</b> 行 · 路由 <b>18</b> 条</div>
 <div class="l">数据表 <b>6</b> 张：设备 / 探针上报 / 诊断 / 摘要 / 配置 / 审计</div>
-<div class="l">测试 <b>106</b> 单元 + <b>24</b> 集成 <i>（CI 跑单元）</i></div>
+<div class="l">测试 <b>109</b> 单元 + <b>24</b> 集成 <i>（CI 跑单元）</i></div>
   <div class="l">巡检 <b>每 60 s</b> 一轮 · 手动 <b>10 s</b> 冷却</div>
   <div class="l">告警兜底 <b>3</b> 层 <i>（重试 → 备用 → 落盘补发）</i></div>
   <div class="l">指标 <b>15</b> 个 <i>（/metrics）</i> · 自检 <b>每 5 min</b></div>
@@ -112,7 +112,7 @@
   <div class="ln">HTTPS 模板：443 + 301 跳转 + HSTS + 安全响应头 + CSP + access_log · 应用不在公网暴露</div>
 
   <div class="card sm" style="left:24px;top:52px;width:1388px;height:70px;--ac:#4b5fd6;font-size:12px;line-height:1.75;">
-    <div class="l"><b>反向代理</b> 127.0.0.1:5000（proxy_params：Host / X-Real-IP / X-Forwarded-For → 供 CSRF 同源校验） · <b>静态资源托管</b> · <b>UA 黑名单</b> · <b>limit_req</b> 限流 单 IP 10 r/s、突发 20 · <b>limit_conn</b> 并发控制</div>
+    <div class="l"><b>反向代理</b> 127.0.0.1:5000（proxy_params：Host / X-Real-IP / X-Forwarded-For → 供 CSRF 同源校验） · <b>本地静态资源</b>（Bootstrap / Font Awesome） · <b>UA 黑名单</b> · <b>limit_req</b> 限流 单 IP 10 r/s、突发 20 · <b>limit_conn</b> 并发控制</div>
     <div class="l"><b>/metrics</b> 仅允许 127.0.0.1 抓取（跨机抓取须带 <span class="k">METRICS_TOKEN</span> 的 X-Metrics-Token 头） · 部署脚本：deploy/nginx-locations.conf · proxy_params.conf · nginx-https.conf.example</div>
   </div>
 </div>
@@ -264,9 +264,9 @@
 <div class="layer" style="left:1540px;top:1090px;width:396px;height:300px;--tint:#f7f9fb;--tint-b:#e0e6ec;--layer-ac:var(--ac-be);">
   <div class="lt">测试与 CI</div>
   <div class="card sm" style="left:24px;top:54px;width:348px;height:226px;--ac:var(--ac-be);font-size:12px;line-height:1.68;">
-<h3>106 单元 + 24 集成 <small>pytest</small></h3>
+<h3>109 单元 + 24 集成 <small>pytest</small></h3>
     <div class="l">· <b>集成</b> test_api.py（24 条，打真实服务）：鉴权校验 · 设备 CRUD · CSRF 拦截 · 限流触发 · 探针令牌 · XSS 存储 · 操作审计</div>
-    <div class="l">· <b>单元</b> test_units.py（106 条，不连库）：多类脱敏 · 探活判定 · 巡检告警 · 自检状态机 · 告警三层兜底 · Key 存储 · 连接复用 · 巡检锁 · 接口地址校验 · 操作审计</div>
+    <div class="l">· <b>单元</b> test_units.py（109 条，不连库）：多类脱敏 · 探活判定 · 巡检告警 · 自检状态机 · 告警三层兜底 · Key 存储 · 连接复用 · 巡检锁 · 接口地址校验 · 操作审计 · 前端 CSP 加固</div>
     <div class="l">· 分组 marker：<span class="k">smoke</span> / <span class="k">security</span> / <span class="k">negative</span></div>
     <div class="l">· CI（GitHub Actions）：compileall + 单元测试 + 集成测试可收集（不执行）</div>
   </div>
@@ -328,7 +328,7 @@
     <text x="1114" y="1084" class="mono">巡检 / 告警 / AI / 配置 读写</text>
   </g>
   <g font-size="10.5" fill="#5b6770">
-    <text x="736" y="572">静态资源 · 限流 · UA 黑名单</text>
+    <text x="736" y="572">本地静态资源 · 限流 · UA 黑名单</text>
   </g>
 </svg>
 
