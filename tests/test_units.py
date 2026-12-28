@@ -1220,6 +1220,7 @@ class TestFrontendHardening:
             assert "javascript:" not in t, name
             assert "cdn.bootcdn.net" not in t, name
             assert ('/static/app.js' in t) or ('/static/login.js' in t), name
+            assert '/static/favicon.ico' in t, name
 
     def test_本地静态资源存在(self):
         for rel in (
@@ -1228,6 +1229,7 @@ class TestFrontendHardening:
             "static/vendor/bootstrap/bootstrap.bundle.min.js",
             "static/vendor/fontawesome/css/all.min.css",
             "static/vendor/fontawesome/webfonts/fa-solid-900.woff2",
+            "static/favicon.ico",
         ):
             assert (ROOT / rel).is_file(), rel
 
