@@ -225,7 +225,7 @@ backup-db           # 手动备份数据库
 pip install -r requirements.txt
 
 # 单元测试（不连库、不打服务，CI 里跑的就是这些）
-pytest tests/test_units.py tests/test_probe_agent.py -q
+pytest tests/test_units.py tests/test_probe_agent.py tests/test_routes_units.py -q
 
 # 集成测试（要一台部署好的服务 + 真 MySQL）
 export BASE_URL=http://your-host
@@ -239,13 +239,14 @@ pytest -m security -v   # 安全
 pytest -m negative -v   # 异常/边界
 ```
 
-共 **24 条集成 + 139 条单元** 用例：
+共 **24 条集成 + 158 条单元** 用例：
 
 - 集成（`test_api.py`）：鉴权校验、设备 CRUD、CSRF 拦截、限流触发、探针令牌、XSS 存储
 - 单元（`test_units.py`）：多类脱敏（IPv4/IPv6/JSON/Key）、探活判定、巡检告警、自检状态机、告警三层兜底、Key 存储、连接复用、巡检锁、AI 接口地址校验、操作审计、前端 CSP 加固、会话版本撤销、输入长度校验
 - 探针 Agent（`test_probe_agent.py`，20 条）：ping/TCP 探测、上报请求与令牌头、HTTP 错误/网络异常、日志轮转、`run_once` 结果汇总、配置校验与 `--once` 入口（全 mock，不联网）
+- 路由级（`test_routes_units.py`，19 条）：探针上报、AI 配置读写/校验、AI 诊断与脱敏入库、每日摘要、操作审计筛选、设备列表/新增/删除、巡检冷却、登录锁定/成功/异常（Flask test_client + 假 DB）
 - CI：GitHub Actions 每次提交跑单元测试（不依赖数据库）
-- 最近本机验证（2027-01-02）：`pytest tests/test_units.py tests/test_probe_agent.py -q` → **139 passed**；`pytest tests/test_api.py --collect-only -q` → **24 collected**（集成用例未实跑，需要部署服务 + 真 MySQL + 管理员密码）；三个核心文件覆盖率实测 **65%**（`app.py` 62%、`ai_service.py` 62%、`probe_agent.py` 93%）。
+- 最近本机验证（2027-01-02）：单元/探针/路由 `pytest tests/test_units.py tests/test_probe_agent.py tests/test_routes_units.py -q` → **158 passed**；三个核心文件覆盖率实测 **78%**（`app.py` 78%、`ai_service.py` 63%、`probe_agent.py` 93%）；对接已部署服务的 `tests/test_api.py`（`BASE_URL=https://chen-itops.cn` + `TEST_PASSWORD`/`PROBE_TOKEN`）实跑 → **23 passed / 1 skipped**（仅 `/health` 因公网 nginx 返回 403 跳过）。
 
 ---
 

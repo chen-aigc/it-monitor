@@ -35,7 +35,7 @@ jobs:
         run: python -m compileall -q app.py ai_service.py probe_agent.py tests
 
       - name: 单元测试
-        run: python -m pytest tests/test_units.py tests/test_probe_agent.py -q
+        run: python -m pytest tests/test_units.py tests/test_probe_agent.py tests/test_routes_units.py -q
 
       - name: 集成测试文件至少能收集（不执行）
         run: python -m pytest tests/test_api.py --collect-only -q
