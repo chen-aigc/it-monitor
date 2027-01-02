@@ -244,6 +244,7 @@ pytest -m negative -v   # 异常/边界
 - 集成（`test_api.py`）：鉴权校验、设备 CRUD、CSRF 拦截、限流触发、探针令牌、XSS 存储
 - 单元（`test_units.py`）：多类脱敏（IPv4/IPv6/JSON/Key）、探活判定、巡检告警、自检状态机、告警三层兜底、Key 存储、连接复用、巡检锁、AI 接口地址校验、操作审计、前端 CSP 加固、会话版本撤销、输入长度校验
 - CI：GitHub Actions 每次提交跑单元测试（不依赖数据库）
+- 最近本机验证（2027-01-02）：`pytest tests/test_units.py -q` → **119 passed**；`pytest tests/test_api.py --collect-only -q` → **24 collected**（集成用例未实跑，需要部署服务 + 真 MySQL + 管理员密码）。
 
 ---
 
