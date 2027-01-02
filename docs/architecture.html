@@ -97,9 +97,9 @@
 <!-- ============================ 关键数字 ============================ -->
 <div class="layer kn" style="left:1540px;top:130px;width:396px;height:250px;--tint:#f7f9fb;--tint-b:#e0e6ec;">
   <div class="knt">关键数字</div>
-<div class="l">应用 3 文件 · 约 <b>1,960</b> 行 · 路由 <b>18</b> 条</div>
+<div class="l">应用 3 文件 · <b>2,381</b> 行 · 路由 <b>18</b> 条</div>
 <div class="l">数据表 <b>6</b> 张：设备 / 探针上报 / 诊断 / 摘要 / 配置 / 审计</div>
-<div class="l">测试 <b>119</b> 单元 + <b>24</b> 集成 <i>（CI 跑单元）</i></div>
+<div class="l">测试 <b>169</b> 单元 + <b>24</b> 集成 <i>（CI 跑单元）</i></div>
   <div class="l">巡检 <b>每 60 s</b> 一轮 · 手动 <b>10 s</b> 冷却</div>
   <div class="l">告警兜底 <b>3</b> 层 <i>（重试 → 备用 → 落盘补发）</i></div>
   <div class="l">指标 <b>15</b> 个 <i>（/metrics）</i> · 自检 <b>每 5 min</b></div>
@@ -264,9 +264,9 @@
 <div class="layer" style="left:1540px;top:1090px;width:396px;height:300px;--tint:#f7f9fb;--tint-b:#e0e6ec;--layer-ac:var(--ac-be);">
   <div class="lt">测试与 CI</div>
   <div class="card sm" style="left:24px;top:54px;width:348px;height:226px;--ac:var(--ac-be);font-size:12px;line-height:1.68;">
-<h3>119 单元 + 24 集成 <small>pytest</small></h3>
+<h3>169 单元 + 24 集成 <small>pytest</small></h3>
     <div class="l">· <b>集成</b> test_api.py（24 条，打真实服务）：鉴权校验 · 设备 CRUD · CSRF 拦截 · 限流触发 · 探针令牌 · XSS 存储 · 操作审计</div>
-    <div class="l">· <b>单元</b> test_units.py（119 条，不连库）：多类脱敏 · 探活判定 · 巡检告警 · 自检状态机 · 告警三层兜底 · Key 存储 · 连接复用 · 巡检锁 · 接口地址校验 · 操作审计 · 前端 CSP 加固 · 会话撤销 · 长度校验</div>
+    <div class="l">· <b>单元</b> 169 条（test_units.py 119 + 探针 20 + 路由 19 + 配置/摘要/会话 11，不连库）：多类脱敏 · 探活判定 · 巡检告警 · 自检状态机 · 告警三层兜底 · Key 存储 · 连接复用 · 巡检锁 · 接口地址校验 · 操作审计 · 前端 CSP 加固 · 会话撤销 · 长度校验</div>
     <div class="l">· 分组 marker：<span class="k">smoke</span> / <span class="k">security</span> / <span class="k">negative</span></div>
     <div class="l">· CI（GitHub Actions）：compileall + 单元测试 + 集成测试可收集（不执行）</div>
   </div>
