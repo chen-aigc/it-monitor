@@ -132,7 +132,7 @@ AssetMonitorUni\
 
 1. **「重新打包」不等于「修好了」** —— 先确认运行时有没有变，体积、so 数量是最快的判断依据。
 2. **错误页的归属要看清楚** —— 「We're sorry」是运行时错误页，不是业务代码抛的，
-   说明还没进到你的页面，别去查业务逻辑。
+   说明请求尚未到达页面，别去查业务逻辑。
 3. **技术选型要看更新状态** —— 5+App（HBuilder 老模板）已停更，
    同门产品 uni-app 是它在维护中的替代品；选型时先看「还在不在更新」。
 4. **外壳 App 必须能兜底** —— web-view 白屏时用户毫无信息；
@@ -161,7 +161,7 @@ AssetMonitorUni\
 subject = C=CN, O=Android, OU=Android, CN=N18J9L8Km...（一长串随机串）
 ```
 
-`O=Android` + 随机长串 CN 是 **DCloud 云端证书**的特征（自建证书的 CN 是你自己填的名字）。
+`O=Android` + 随机长串 CN 是 **DCloud 云端证书**的特征（自建证书的 CN 为自定义名称）。
 另外工程里的 `unpackage/cache/cloudcertificate/package.keystore` 只是**云端证书的本地缓存**，
 不是自有证书的存放位置 —— 这点容易误判。
 

@@ -72,7 +72,7 @@ cat >> .env <<'EOF'
 AI_ENABLED=1
 AI_BASE_URL=https://api.deepseek.com/v1
 AI_MODEL=deepseek-chat
-AI_API_KEY=sk-你的key
+AI_API_KEY=sk-<API_KEY>
 EOF
 chmod 600 .env
 systemctl restart it-monitor
