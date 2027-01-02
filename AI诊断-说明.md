@@ -60,7 +60,7 @@
 
 页面 →「AI 日志诊断」卡片 → 右上角 **模型设置** → 填接口地址、模型名、API Key → 勾选「启用」→ 保存。
 
-**立即生效，无需重启**（配置存在 `sys_config` 表，每次请求现读）。
+**立即生效，无需重启**（开关 / 接口地址 / 模型存 `sys_config` 表，每次请求现读；API Key 只写 `.env` 的 `AI_API_KEY`，不存数据库）。
 
 API Key 保存后不会回显，接口只返回 `has_key: true/false`。
 
@@ -78,7 +78,7 @@ chmod 600 .env
 systemctl restart it-monitor
 ```
 
-优先级：**Key 以 `.env` 的 `AI_API_KEY` 优先**；其它项（开关 / 模型 / 接口地址）**数据库配置 > 环境变量 > 内置默认值**。
+优先级：**Key 以 `.env` 的 `AI_API_KEY` 优先**（`.env` 无 Key 时兼容读取历史 `sys_config.ai_api_key`，启动迁移会删除该行）；其它项（开关 / 模型 / 接口地址）**数据库配置 > 环境变量 > 内置默认值**。
 
 ## 四、接口
 
